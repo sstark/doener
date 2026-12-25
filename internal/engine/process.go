@@ -11,6 +11,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"git.home/seb/doener/internal/config"
@@ -20,24 +21,71 @@ import (
 	"git.home/seb/doener/internal/media"
 )
 
-// step does one piece of work from the queue; false means nothing to do.
-func (e *Engine) step(ctx context.Context) bool {
+// stage is a kind of work. Those in different lanes run side by side, so that
+// questions, CDs and finished movies don't have to wait for an encoding. A job
+// is only ever in one stage, so nobody else works on it.
+type stage struct {
+	lane  int
+	state job.State
+	kind  job.Kind // "" = all
+	run   func(*Engine, context.Context, *job.Job) error
+}
+
+const lanes = 3
+
+var stages = []stage{
+	{0, job.Ripped, "", (*Engine).identify},
+	{0, job.Ready, job.Music, (*Engine).prepare},
+	{1, job.Prepared, "", (*Engine).publish},
+	{2, job.Ready, job.Video, (*Engine).prepare}, // one encoding at a time
+}
+
+// work works off the queue until quit is closed, and then what is left.
+func (e *Engine) work(ctx context.Context, quit <-chan struct{}) {
+	var workers sync.WaitGroup
+	for lane := range lanes {
+		workers.Go(func() {
+			for ctx.Err() == nil {
+				select {
+				case <-quit:
+					return
+				default:
+				}
+				if !e.step(ctx, lane) {
+					sleep(ctx, poll)
+				}
+			}
+		})
+	}
+	workers.Wait()
+	e.drain(ctx)
+}
+
+// drain works off the queue, one thing after the other.
+func (e *Engine) drain(ctx context.Context) {
+	for lane := 0; lane < lanes && ctx.Err() == nil; {
+		if e.step(ctx, lane) {
+			lane = 0 // which may have got new work
+		} else {
+			lane++
+		}
+	}
+}
+
+// step does one piece of work of a lane; false means nothing to do.
+func (e *Engine) step(ctx context.Context, lane int) bool {
 	jobs, err := e.Store.List()
 	if err != nil {
 		log.Print(err)
 		return false
 	}
-	// In the order of effort, so that a long encoding doesn't hold up the rest.
-	for _, stage := range []struct {
-		state job.State
-		run   func(context.Context, *job.Job) error
-	}{{job.Ripped, e.identify}, {job.Prepared, e.publish}, {job.Ready, e.prepare}} {
+	for _, stage := range stages {
 		for _, j := range jobs {
-			if j.State != stage.state || time.Now().Before(j.RetryAt) ||
+			if stage.lane != lane || j.State != stage.state || stage.kind != "" && j.Kind != stage.kind || time.Now().Before(j.RetryAt) ||
 				j.State == job.Prepared && !j.Publish && !e.Config.Library.AutoPublish {
 				continue
 			}
-			if err := stage.run(ctx, j); err != nil && ctx.Err() == nil {
+			if err := stage.run(e, ctx, j); err != nil && ctx.Err() == nil {
 				e.later(j, err)
 			}
 			return true

@@ -166,21 +166,7 @@ func (e *Engine) Run(ctx context.Context, once bool) error {
 	for _, dev := range drives {
 		rippers.Go(func() { e.watch(ctx, dev, once) })
 	}
-	worker.Go(func() {
-		for ctx.Err() == nil {
-			if e.step(ctx) {
-				continue
-			}
-			select {
-			case <-ripped:
-				if !e.step(ctx) {
-					return
-				}
-			default:
-				sleep(ctx, poll)
-			}
-		}
-	})
+	worker.Go(func() { e.work(ctx, ripped) })
 	rippers.Wait()
 	close(ripped)
 	worker.Wait()
@@ -194,8 +180,7 @@ func (e *Engine) Process(ctx context.Context) error {
 		return err
 	}
 	defer release()
-	for ctx.Err() == nil && e.step(ctx) {
-	}
+	e.drain(ctx)
 	return nil
 }
 

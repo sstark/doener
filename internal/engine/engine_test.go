@@ -145,8 +145,7 @@ func (f *fixture) rip() {
 // work empties the queue and returns the newest job.
 func (f *fixture) work() *job.Job {
 	f.Helper()
-	for f.e.step(context.Background()) {
-	}
+	f.e.drain(context.Background())
 	jobs, err := f.e.Store.List()
 	if err != nil || len(jobs) == 0 {
 		f.Fatal("no jobs", err)
@@ -713,5 +712,56 @@ esac
 	f.rip() // and that was all
 	if jobs, _ := f.e.Store.List(); len(jobs) != 2 {
 		t.Error(len(jobs))
+	}
+}
+
+func TestSideBySide(t *testing.T) {
+	f := setup(t)
+	f.e.Config.Encode.Enabled = true
+	f.e.Config.Encode.Passthrough = nil
+	f.e.Config.Encode.Command = f.dir + "/HandBrakeCLI" // one that takes forever
+	script := "#!/bin/sh\necho x >>" + f.dir + "/started\nexec sleep 600\n"
+	if err := os.WriteFile(f.e.Config.Encode.Command, []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan struct{})
+	go func() {
+		f.e.work(ctx, make(chan struct{}))
+		close(done)
+	}()
+	defer func() {
+		cancel()
+		<-done
+	}()
+	wait := func(what string, ok func() bool) {
+		t.Helper()
+		for range 300 {
+			if ok() {
+				return
+			}
+			time.Sleep(100 * time.Millisecond)
+		}
+		t.Fatal("waited in vain for ", what)
+	}
+	state := func(id string) job.State { return f.get(id).State }
+	newest := func() string {
+		jobs, _ := f.e.Store.List()
+		return jobs[len(jobs)-1].ID
+	}
+
+	f.disc("DUNE", 40)
+	f.rip()
+	wait("the encoder", func() bool { return exists(f.dir + "/started") })
+	f.disc("DUNE", 40, 38) // two versions
+	f.rip()
+	two := newest()
+	wait("the question", func() bool { return state(two) == job.NeedsInput })
+	cd := f.cd("abc-", nil)
+	wait("the CD", func() bool { return state(cd.ID) == job.Done })
+	f.answer(two, "all") // has to wait for the other movie now
+	time.Sleep(2 * poll)
+	if b, _ := os.ReadFile(f.dir + "/started"); string(b) != "x\n" || state(two) != job.Ready {
+		t.Errorf("%q %s", b, state(two))
 	}
 }

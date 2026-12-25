@@ -41,7 +41,7 @@ buildGoModule {
         flac
     ];
     # The end-to-end tests need HandBrake and the other tools
-    checkFlags = [ "-skip=^Test(Movie|Show|LibraryUnavailable|ExistingMedia|ManualPublish|Encode|Music|OneVersion|ManyLanguages|AlbumSet|TextSet|MovieParts|CopyFirst|MovieExtras|WatchSize)$" ];
+    checkFlags = [ "-skip=^Test(Movie|Show|LibraryUnavailable|ExistingMedia|ManualPublish|Encode|Music|OneVersion|ManyLanguages|AlbumSet|TextSet|MovieParts|CopyFirst|MovieExtras|WatchSize|SideBySide)$" ];
 
     postInstall = lib.optionalString (stdenv.buildPlatform.canExecute stdenv.hostPlatform) ''
         # Even for the completions it wants to know where its configuration is
