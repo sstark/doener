@@ -121,7 +121,7 @@ func (s *Store) read(path string) (*Job, error) {
 
 func (s *Store) Get(id string) (*Job, error) { return s.read(s.path(id)) }
 
-// Find resolves an ID or an unambiguous part of one.
+// Find resolves an ID, or an unambiguous part of one or of a title.
 func (s *Store) Find(part string) (*Job, error) {
 	jobs, err := s.List()
 	if err != nil {
@@ -136,13 +136,24 @@ func (s *Store) Find(part string) (*Job, error) {
 			hits = append(hits, j)
 		}
 	}
+	if len(hits) == 0 && part != "" {
+		for _, j := range jobs {
+			if strings.Contains(strings.ToLower(j.Name()+"\n"+j.Label), strings.ToLower(part)) {
+				hits = append(hits, j)
+			}
+		}
+	}
 	switch len(hits) {
 	case 0:
 		return nil, fmt.Errorf("no job %q", part)
 	case 1:
 		return hits[0], nil
 	}
-	return nil, fmt.Errorf("%q matches %d jobs", part, len(hits))
+	msg := fmt.Sprintf("%q matches %d jobs:", part, len(hits))
+	for _, j := range hits {
+		msg += fmt.Sprintf("\n  %s  %s", j.ID, j.Name())
+	}
+	return nil, errors.New(msg)
 }
 
 // Update changes a job atomically. If fn fails nothing is saved.

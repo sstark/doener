@@ -5,15 +5,12 @@ import (
 	"bufio"
 	"context"
 	"errors"
-	"flag"
 	"fmt"
 	"io"
 	"os"
 	"os/exec"
-	"os/signal"
 	"path/filepath"
 	"strings"
-	"syscall"
 	"text/tabwriter"
 	"time"
 
@@ -27,30 +24,8 @@ import (
 	"git.home/seb/doener/internal/termimg"
 )
 
-const usage = `doener archives DVDs, Blu-rays and audio CDs, unattended.
-
-Usage: doener [-config file] <command>
-
-  run [-once] [-force]   rip disc after disc; -once stops after the current one,
-                         -force also rips discs that were archived before
-  process                work off the queue without touching the drives
-  status [-all]          list jobs; finished ones only with -all
-  questions              show the open questions
-  answer [job [answer]]  answer questions, interactively if no answer is given
-  show <job>             show everything about a job
-  publish [job]          move finished jobs to the library, if auto_publish is off
-  retry <job>            identify or file a job again
-  extras <movie's job>   get the making-ofs etc. that were left out
-  undo <job>           take a job back out of the library and ask what it is
-  clean <job>            delete what is left of a job in the staging area
-  doctor                 check the setup
-  config [init]          print the configuration file's path, or create it
-
-Jobs can be abbreviated to any unique part of their ID.
-`
-
 func main() {
-	if err := run(); err != nil {
+	if err := rootCommand().Execute(); err != nil {
 		fmt.Fprintln(os.Stderr, "doener:", err)
 		os.Exit(1)
 	}
@@ -62,112 +37,7 @@ type app struct {
 	in     *bufio.Reader
 }
 
-func run() error {
-	flag.Usage = func() { fmt.Fprint(os.Stderr, usage) }
-	path := flag.String("config", "", "")
-	flag.Parse()
-	explicit := *path != ""
-	if !explicit {
-		*path = config.DefaultPath()
-	}
-	cmd, args := flag.Arg(0), flag.Args()
-	if len(args) > 0 {
-		args = args[1:]
-	}
-	switch cmd {
-	case "", "help":
-		fmt.Print(banner(), "\n", usage)
-		return nil
-	case "config":
-		return configCommand(*path, args)
-	}
-
-	c, err := config.Load(*path, explicit)
-	if err != nil {
-		return err
-	}
-	s, err := job.Open(c.StateDir)
-	if err != nil {
-		return err
-	}
-	a := &app{c, s, bufio.NewReader(os.Stdin)}
-	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
-	defer stop()
-
-	fs := flag.NewFlagSet(cmd, flag.ContinueOnError)
-	switch cmd {
-	case "run":
-		once := fs.Bool("once", false, "stop after the current disc")
-		force := fs.Bool("force", false, "rip discs that were archived before")
-		if err := fs.Parse(args); err != nil {
-			return err
-		}
-		e, err := engine.New(c, s)
-		if err != nil {
-			return err
-		}
-		e.Force = *force
-		if isTerminal(os.Stdout) {
-			fmt.Println(banner())
-		}
-		return e.Run(ctx, *once)
-	case "process":
-		e, err := engine.New(c, s)
-		if err != nil {
-			return err
-		}
-		return e.Process(ctx)
-	case "status":
-		all := fs.Bool("all", false, "include finished jobs")
-		if err := fs.Parse(args); err != nil {
-			return err
-		}
-		return a.status(*all)
-	case "questions":
-		return a.questions()
-	case "answer":
-		return a.answer(args)
-	case "publish":
-		return a.publish(args)
-	case "doctor":
-		return a.doctor(ctx)
-	case "show", "retry", "extras", "undo", "clean":
-		if len(args) != 1 {
-			return fmt.Errorf("usage: doener %s <job>", cmd)
-		}
-		j, err := s.Find(args[0])
-		if err != nil {
-			return err
-		}
-		switch cmd {
-		case "show":
-			a.show(j)
-			return nil
-		case "retry":
-			return a.retry(j)
-		case "extras":
-			return a.extras(j)
-		case "undo":
-			if j, err = engine.Undo(s, c.Library, j.ID); err != nil {
-				return err
-			}
-			fmt.Printf("%s is back in %s. Now tell me what it is: doener answer %s\n", j.Label, j.Dir, j.ID)
-			return nil
-		default:
-			return a.clean(j)
-		}
-	}
-	return fmt.Errorf("unknown command %q, see doener help", cmd)
-}
-
-func configCommand(path string, args []string) error {
-	if len(args) == 0 {
-		fmt.Println(path)
-		return nil
-	}
-	if args[0] != "init" {
-		return errors.New("usage: doener config [init]")
-	}
+func initConfig(path string) error {
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		return err
 	}
@@ -200,16 +70,7 @@ func (a *app) status(all bool) error {
 				continue
 			}
 		}
-		note := j.Progress
-		switch {
-		case j.Error != "":
-			note = j.Error
-		case j.Question != nil:
-			note, _, _ = strings.Cut(j.Question.Text, "\n")
-		case len(j.Warnings) > 0:
-			note = "warning: " + j.Warnings[0]
-		}
-		fmt.Fprintf(w, "%s\t%s\t%s\t%s\n", j.ID, j.State, j.Name(), note)
+		fmt.Fprintf(w, "%s\t%s\t%s\t%s\n", j.ID, j.State, j.Name(), note(j))
 	}
 	w.Flush()
 	listed := map[string]bool{}
@@ -222,6 +83,20 @@ func (a *app) status(all bool) error {
 	}
 	fmt.Printf("%d jobs, %d done, %d waiting for an answer\n", len(jobs), done, open)
 	return nil
+}
+
+// note is the most important thing to know about a job.
+func note(j *job.Job) string {
+	switch {
+	case j.Error != "":
+		return j.Error
+	case j.Question != nil:
+		first, _, _ := strings.Cut(j.Question.Text, "\n")
+		return first
+	case j.Progress == "" && len(j.Warnings) > 0:
+		return "warning: " + j.Warnings[0]
+	}
+	return j.Progress
 }
 
 func duration(sec float64) string {
@@ -442,11 +317,10 @@ func (a *app) publish(args []string) error {
 
 func (a *app) retry(j *job.Job) error {
 	_, err := a.store.Update(j.ID, func(j *job.Job) error {
+		if err := checkRetry(j); err != nil {
+			return err
+		}
 		switch {
-		case len(j.Files) == 0:
-			return errors.New("nothing was ripped; insert the disc again")
-		case j.State == job.Ripping || j.State == job.Done:
-			return fmt.Errorf("job %s is %s", j.ID, j.State)
 		case j.Identity != nil && (j.Question == nil || j.Question.Kind == job.AskExists):
 			j.State = job.Ready
 		default:
@@ -466,15 +340,8 @@ func (a *app) retry(j *job.Job) error {
 // area are then filed as well, the others come with the next visit of the disc.
 func (a *app) extras(j *job.Job) error {
 	j, err := a.store.Update(j.ID, func(j *job.Job) error {
-		switch {
-		case j.Kind != job.Video || j.State == job.Failed:
-			return errors.New("this is no movie")
-		case j.Identity == nil:
-			return fmt.Errorf("I don't know yet what it is, see: doener status")
-		case j.Identity.Type != "movie":
-			return errors.New("this is no movie; everything on the disc was ripped")
-		case j.State == job.Done && len(j.LeftOut) == 0:
-			return errors.New("there are no further extras")
+		if err := checkExtras(j); err != nil {
+			return err
 		}
 		j.Extras = true
 		j.Logf("the extras are wanted")
@@ -492,11 +359,25 @@ func (a *app) extras(j *job.Job) error {
 	return nil
 }
 
-func (a *app) clean(j *job.Job) error {
-	if j.State == job.Ripping || j.State == job.Ready || j.State == job.Prepared && j.Publish {
-		return fmt.Errorf("job %s is %s", j.ID, j.State)
+func (a *app) undo(j *job.Job) error {
+	j, err := engine.Undo(a.store, a.config.Library, j.ID)
+	if err != nil {
+		return err
 	}
+	fmt.Printf("%s is back in %s. Now tell me what it is: doener answer %s\n", j.Label, j.Dir, j.ID)
+	return nil
+}
+
+func leftovers(j *job.Job) []string {
 	left, _ := filepath.Glob(filepath.Join(j.Dir, "*"))
+	return left
+}
+
+func (a *app) clean(j *job.Job) error {
+	if err := checkClean(j); err != nil {
+		return err
+	}
+	left := leftovers(j)
 	for _, p := range left {
 		fmt.Println(" ", p)
 	}

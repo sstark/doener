@@ -1,7 +1,9 @@
 {
     lib,
     buildGoModule,
+    installShellFiles,
     makeWrapper,
+    stdenv,
     cdparanoia,
     chromaprint,
     ffmpeg,
@@ -27,9 +29,12 @@ buildGoModule {
             (lib.fileset.fileFilter (f: f.hasExt "go") ../.)
         ];
     };
-    vendorHash = "sha256-8+DGDO/IJClG085uLBzWyJRt9yQHfi6jSMvJaHY1I7Y=";
+    vendorHash = "sha256-DxxaIAznR672cnD6gSZGS9fCS0qMW30OaDR7TQg/EIE=";
 
-    nativeBuildInputs = [ makeWrapper ];
+    nativeBuildInputs = [
+        installShellFiles
+        makeWrapper
+    ];
     nativeCheckInputs = [
         ffmpeg
         flac
@@ -37,7 +42,14 @@ buildGoModule {
     # The end-to-end tests need HandBrake and the other tools
     checkFlags = [ "-skip=^Test(Movie|Show|LibraryUnavailable|ExistingMedia|ManualPublish|Encode|Music|OneVersion|ManyLanguages|AlbumSet|TextSet|MovieParts|CopyFirst|MovieExtras|WatchSize)$" ];
 
-    postInstall = ''
+    postInstall = lib.optionalString (stdenv.buildPlatform.canExecute stdenv.hostPlatform) ''
+        # Even for the completions it wants to know where its configuration is
+        export HOME=$TMPDIR
+        installShellCompletion --cmd doener \
+            --bash <($out/bin/doener completion bash) \
+            --zsh <($out/bin/doener completion zsh) \
+            --fish <($out/bin/doener completion fish)
+    '' + ''
         wrapProgram $out/bin/doener --suffix PATH : ${
             lib.makeBinPath (
                 [

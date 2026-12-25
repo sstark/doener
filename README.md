@@ -65,10 +65,17 @@ Audio CDs: MusicBrainz disc ID, CD-Text, GnuDB (only with an e-mail address), Ac
 
 CDs are always stored as FLAC.
 
+## Shell completion
+
+The Nix package installs completions for bash, zsh and fish. They know the jobs: `doener show
+<Tab>` lists them with title and state, `doener answer <job> <Tab>` the possible answers, and
+the other commands only offer the jobs that they can be used for. Without Nix, see `doener
+completion --help`. Titles work as well: `doener show inception`.
+
 ## Extras
 
 Of movies, only the movie is ripped, without making-ofs and trailers. To get them for one
-movie, run `doener extras <job>` (see `doener status -all`) and insert the disc again: then
+movie, run `doener extras <job>` (see `doener status --all`) and insert the disc again: then
 only the extras are ripped, to `extras/` next to the movie. `movie_extras = true` always
 rips them. A version that is just the movie with extras cut in is left out as well.
 Discs with nothing but extras are kept, and so are the extras of shows.
