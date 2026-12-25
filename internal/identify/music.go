@@ -1,0 +1,323 @@
+package identify
+
+import (
+	"cmp"
+	"context"
+	"errors"
+	"fmt"
+	"log"
+	"math"
+	"path/filepath"
+	"slices"
+	"strconv"
+
+	"git.home/seb/doener/internal/cdda"
+	"git.home/seb/doener/internal/httpx"
+	"git.home/seb/doener/internal/job"
+	"git.home/seb/doener/internal/musicbrainz"
+)
+
+// music identifies an audio CD. In this order:
+//
+//  1. the MusicBrainz disc ID, exact to the sector
+//  2. CD-Text on the disc, looked up in MusicBrainz for the full details
+//  3. GnuDB, treated the same way
+//  4. the sound of some tracks (AcoustID)
+//  5. complete CD-Text as it is
+//
+// Everything found on the way ends up as a choice if none of it is certain.
+func (x *Identifier) music(ctx context.Context, j *job.Job) (*job.Identity, *job.Question, error) {
+	d := j.Decision
+	switch {
+	case d.ReleaseID != "":
+		id, err := x.album(ctx, j, d.ReleaseID, "your answer")
+		if errors.Is(err, httpx.ErrNotFound) {
+			return nil, ask(job.AskRelease, "MusicBrainz has no release "+d.ReleaseID+"."), nil
+		}
+		return id, nil, err
+	case d.Tracks != nil:
+		return textAlbum(j, d.Tracks, "your answer"), nil, nil
+	case d.Title != "":
+		return textAlbum(j, &job.CDText{Artist: d.Artist, Title: d.Title, Year: d.Year}, "your answer"), nil, nil
+	case d.Query != "":
+		found, err := x.MB.Search(ctx, d.Query, len(j.TOC.Offsets))
+		if err != nil {
+			return nil, nil, err
+		}
+		if len(found) == 0 {
+			return nil, ask(job.AskRelease, fmt.Sprintf("Which album is this? Nothing with %d tracks found for %q.", len(j.TOC.Offsets), d.Query)), nil
+		}
+		return nil, ask(job.AskRelease, "Which album is this?", releaseChoices(found)...), nil
+	}
+
+	accept := func(r musicbrainz.Release, source string) (*job.Identity, *job.Question, error) {
+		id, err := x.album(ctx, j, r.ID, source)
+		return id, nil, err
+	}
+	found, exact, err := x.MB.Lookup(ctx, j.TOC)
+	if err != nil {
+		return nil, nil, err
+	}
+	x.prefer(found)
+	if exact && len(found) > 0 {
+		if sameAlbum(found) {
+			// Editions of one album share the track list, so any will do.
+			return accept(found[0], "disc ID")
+		}
+		if fit := fitting(found, j.CDText); len(fit) > 0 && sameAlbum(fit) {
+			return accept(fit[0], "disc ID and CD-Text")
+		}
+		return nil, ask(job.AskRelease, "Which album is this? Its disc ID belongs to several albums.", releaseChoices(found)...), nil
+	}
+
+	// From here on every hit has to have matching track lengths.
+	candidates := found // similar lengths, according to MusicBrainz
+	var texts []job.Choice
+	byText := func(t *job.CDText, source string) (*musicbrainz.Release, error) {
+		if t == nil || t.Title == "" {
+			return nil, nil
+		}
+		hits, err := x.MB.Search(ctx, t.Artist+" "+t.Title, len(j.TOC.Offsets))
+		if err != nil {
+			return nil, err
+		}
+		x.prefer(hits)
+		fit := fitting(append(slices.Clone(found), hits...), t)
+		candidates = append(candidates, hits...)
+		texts = append(texts, job.Choice{Label: fmt.Sprintf("%s - %s (just as %s says)", t.Artist, t.Title, source),
+			Decision: job.Decision{Type: "music", Tracks: t}})
+		return x.confirmed(ctx, j, fit)
+	}
+	if r, err := byText(j.CDText, "CD-Text"); r != nil || err != nil {
+		if err != nil {
+			return nil, nil, err
+		}
+		return accept(*r, "CD-Text")
+	}
+	if x.GnuDB != nil {
+		t, err := x.GnuDB.Lookup(ctx, j.TOC)
+		if err != nil {
+			log.Printf("%s: %v", j.ID, err)
+		}
+		if r, err := byText(t, "GnuDB"); r != nil || err != nil {
+			if err != nil {
+				return nil, nil, err
+			}
+			return accept(*r, "GnuDB")
+		}
+	}
+	if x.AcoustID != nil {
+		hits, sure, err := x.listen(ctx, j)
+		if err != nil {
+			return nil, nil, err
+		}
+		if sure {
+			r, err := x.confirmed(ctx, j, hits)
+			if err != nil {
+				return nil, nil, err
+			}
+			if r != nil {
+				return accept(*r, "AcoustID")
+			}
+		}
+		candidates = append(hits, candidates...)
+	}
+	if complete(j.CDText, j.Files) {
+		return textAlbum(j, j.CDText, "CD-Text"), nil, nil
+	}
+
+	var unique []musicbrainz.Release
+	for _, c := range candidates {
+		if !slices.ContainsFunc(unique, func(u musicbrainz.Release) bool { return u.ID == c.ID }) {
+			unique = append(unique, c)
+		}
+	}
+	text := fmt.Sprintf("Which album is this? MusicBrainz doesn't know this disc (%d tracks).", len(j.Files))
+	if len(unique) > 0 {
+		text = "Which album is this? The disc ID is unknown, but these may fit."
+	}
+	return nil, ask(job.AskRelease, text, append(texts, releaseChoices(unique)...)...), nil
+}
+
+func sameAlbum(r []musicbrainz.Release) bool {
+	return !slices.ContainsFunc(r, func(o musicbrainz.Release) bool { return o.Group.ID != r[0].Group.ID })
+}
+
+// prefer sorts by the user's countries, then by date.
+func (x *Identifier) prefer(r []musicbrainz.Release) {
+	rank := func(c string) int {
+		if i := slices.Index(x.Config.MusicBrainz.Countries, c); i >= 0 {
+			return i
+		}
+		return len(x.Config.MusicBrainz.Countries)
+	}
+	slices.SortStableFunc(r, func(a, b musicbrainz.Release) int {
+		return cmp.Or(cmp.Compare(rank(a.Country), rank(b.Country)), cmp.Compare(cmp.Or(a.Date, "9999"), cmp.Or(b.Date, "9999")))
+	})
+}
+
+// fitting returns the releases with the given artist and title.
+func fitting(releases []musicbrainz.Release, t *job.CDText) []musicbrainz.Release {
+	if t == nil || t.Title == "" {
+		return nil
+	}
+	var out []musicbrainz.Release
+	for _, r := range releases {
+		if Similarity(r.Title, t.Title) >= 0.85 && (t.Artist == "" || Similarity(r.Artist.String(), t.Artist) >= 0.8) {
+			out = append(out, r)
+		}
+	}
+	return out
+}
+
+// confirmed returns the first of the releases whose tracks are as long as
+// those on the disc.
+func (x *Identifier) confirmed(ctx context.Context, j *job.Job, releases []musicbrainz.Release) (*musicbrainz.Release, error) {
+	for _, r := range releases[:min(len(releases), 5)] {
+		full, err := x.MB.Release(ctx, r.ID)
+		if err != nil {
+			return nil, err
+		}
+		if _, diff := findMedium(full, j.TOC); diff <= 3 {
+			return full, nil
+		}
+	}
+	return nil, nil
+}
+
+// listen recognizes a few tracks by their sound and returns the releases that
+// have most of them. sure means that they agree on one album.
+func (x *Identifier) listen(ctx context.Context, j *job.Job) (releases []musicbrainz.Release, sure bool, err error) {
+	const sample = 4
+	count := map[string]int{}
+	known := map[string]musicbrainz.Release{}
+	step := max(1, len(j.Files)/sample)
+	tracks := 0
+	for i := 0; i < len(j.Files) && tracks < sample; i += step {
+		ids, err := x.AcoustID.Lookup(ctx, filepath.Join(j.Dir, j.Files[i].Name))
+		if err != nil {
+			// Not worth waiting for: it may be the key.
+			log.Printf("%s: %v", j.ID, err)
+			return nil, false, ctx.Err()
+		}
+		tracks++
+		seen := map[string]bool{}
+		for _, id := range ids {
+			found, err := x.MB.WithRecording(ctx, id, len(j.TOC.Offsets))
+			if err != nil {
+				return nil, false, err
+			}
+			for _, r := range found {
+				if !seen[r.ID] {
+					seen[r.ID] = true
+					known[r.ID] = r
+					count[r.ID]++
+				}
+			}
+		}
+	}
+	best := 0
+	for _, n := range count {
+		best = max(best, n)
+	}
+	for id, r := range known {
+		if count[id] == best {
+			releases = append(releases, r)
+		}
+	}
+	slices.SortFunc(releases, func(a, b musicbrainz.Release) int { return cmp.Compare(a.ID, b.ID) })
+	x.prefer(releases)
+	return releases, len(releases) > 0 && best*4 >= tracks*3 && sameAlbum(releases), nil
+}
+
+func complete(t *job.CDText, files []job.File) bool {
+	return t != nil && t.Title != "" && t.Artist != "" &&
+		!slices.ContainsFunc(files, func(f job.File) bool { return t.Titles[f.Title] == "" })
+}
+
+// textAlbum takes everything from CD-Text, GnuDB or the user.
+func textAlbum(j *job.Job, t *job.CDText, source string) *job.Identity {
+	id := &job.Identity{Type: "music", Title: t.Title, Year: t.Year, Source: source, Items: map[int]job.Item{},
+		Album: &job.AlbumIdentity{Artist: t.Artist, Disc: 1, Discs: 1, Tracks: len(j.Files)}}
+	if t.Year > 0 {
+		id.Album.Date = strconv.Itoa(t.Year)
+	}
+	for _, f := range j.Files {
+		id.Items[f.Title] = job.Item{Role: job.RoleTrack, Title: cmp.Or(t.Titles[f.Title], fmt.Sprintf("Track %d", f.Title)),
+			Artist: cmp.Or(t.Artists[f.Title], t.Artist)}
+	}
+	return id
+}
+
+func releaseChoices(found []musicbrainz.Release) []job.Choice {
+	var out []job.Choice
+	for _, r := range found[:min(len(found), 12)] {
+		label := fmt.Sprintf("%s - %s", r.Artist, r.Title)
+		if r.Disambiguation != "" {
+			label += " [" + r.Disambiguation + "]"
+		}
+		label += fmt.Sprintf(" (%s %s)", cmp.Or(r.Date, "????"), r.Country)
+		out = append(out, job.Choice{Label: label, Decision: job.Decision{Type: "music", ReleaseID: r.ID}})
+	}
+	return out
+}
+
+func (x *Identifier) album(ctx context.Context, j *job.Job, releaseID, source string) (*job.Identity, error) {
+	r, err := x.MB.Release(ctx, releaseID)
+	if err != nil {
+		return nil, err
+	}
+	m, _ := findMedium(r, j.TOC)
+	id := &job.Identity{Type: "music", Title: r.Title, Source: source, Items: map[int]job.Item{},
+		Album: &job.AlbumIdentity{Artist: r.Artist.String(), Date: r.Date, ReleaseID: r.ID, GroupID: r.Group.ID,
+			Disc: 1, Discs: max(1, len(r.Media)), Tracks: len(j.TOC.Offsets)}}
+	if len(r.Artist) > 0 {
+		id.Album.ArtistID = r.Artist[0].Artist.ID
+	}
+	if date := cmp.Or(r.Group.First, r.Date); len(date) >= 4 {
+		id.Year, _ = strconv.Atoi(date[:4])
+	}
+	if m != nil {
+		id.Album.Disc = m.Position
+	}
+	for _, f := range j.Files {
+		item := job.Item{Role: job.RoleTrack, Title: fmt.Sprintf("Track %d", f.Title), Artist: id.Album.Artist}
+		if m != nil {
+			for _, t := range m.Tracks {
+				if t.Position == f.Title {
+					item.Title, item.MBID = t.Title, t.Recording.ID
+					item.Artist = cmp.Or(t.Artist.String(), item.Artist)
+				}
+			}
+		}
+		id.Items[f.Title] = item
+	}
+	return id, nil
+}
+
+// findMedium picks the disc of a release: by disc ID, else by track lengths.
+// diff is the average difference per track in seconds.
+func findMedium(r *musicbrainz.Release, t *job.TOC) (best *musicbrainz.Medium, diff float64) {
+	diff = math.Inf(1)
+	for i := range r.Media {
+		m := &r.Media[i]
+		for _, d := range m.Discs {
+			if d.ID == t.DiscID {
+				return m, 0
+			}
+		}
+		if m.TrackCount != len(t.Offsets) {
+			continue
+		}
+		sum := 0.0
+		for _, tr := range m.Tracks {
+			if tr.Position >= t.First && tr.Position <= t.Last {
+				sum += math.Abs(float64(tr.Length)/1000 - cdda.Seconds(t, tr.Position))
+			}
+		}
+		if d := sum / float64(len(t.Offsets)); d < diff {
+			best, diff = m, d
+		}
+	}
+	return best, diff
+}

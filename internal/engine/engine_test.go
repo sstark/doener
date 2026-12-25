@@ -1,0 +1,337 @@
+package engine
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"git.home/seb/doener/internal/config"
+	"git.home/seb/doener/internal/identify"
+	"git.home/seb/doener/internal/job"
+)
+
+// services fakes TMDB, fanart.tv, MusicBrainz and the Cover Art Archive.
+func services(t *testing.T) *httptest.Server {
+	mux := http.NewServeMux()
+	reply := func(path, body string) {
+		mux.HandleFunc(path, func(w http.ResponseWriter, r *http.Request) {
+			fmt.Fprint(w, strings.ReplaceAll(body, "HOST", "http://"+r.Host))
+		})
+	}
+	reply("/tmdb/search/movie", `{"results":[{"id":1,"title":"Dune","release_date":"1984-12-14"},{"id":2,"title":"Dune","release_date":"2021-09-15"}]}`)
+	reply("/tmdb/movie/1", `{"id":1,"title":"Dune","release_date":"1984-12-14","runtime":40}`)
+	reply("/tmdb/movie/2", `{"id":2,"title":"Dune","release_date":"2021-09-15","runtime":75}`)
+	reply("/tmdb/search/tv", `{"results":[{"id":7,"name":"The Knick","first_air_date":"2014-08-08"}]}`)
+	reply("/tmdb/tv/7", `{"id":7,"name":"The Knick","first_air_date":"2014-08-08","seasons":[{"season_number":1},{"season_number":2}]}`)
+	reply("/tmdb/tv/7/external_ids", `{"tvdb_id":70}`)
+	reply("/tmdb/tv/7/season/1", `{"episodes":[{"episode_number":1,"name":"Method and Madness","runtime":30},{"episode_number":2,"name":"Mr. Paris Shoes","runtime":30},{"episode_number":3,"name":"The Busy Flea","runtime":30}]}`)
+	reply("/fanart/movies/1", `{"movieposter":[{"url":"HOST/img/de","lang":"de","likes":"9"},{"url":"HOST/img/en","lang":"en","likes":"1"}]}`)
+	reply("/fanart/tv/70", `{"tvposter":[{"url":"HOST/img/show","lang":"en","likes":"1"}],"seasonposter":[{"url":"HOST/img/s2","season":"2"},{"url":"HOST/img/s1","season":"1"}]}`)
+	reply("/img/", "picture")
+	const release = `{"id":"r1","title":"Hunger's Teeth","date":"1994","country":"DE","artist-credit":[{"name":"5uu's","artist":{"id":"a1"}}],
+		"release-group":{"id":"g1","first-release-date":"1994-01-01"},"media":[{"position":1,"track-count":2,"tracks":[
+		{"position":1,"title":"Well... Not Chickenshit","recording":{"id":"x1"}},{"position":2,"title":"Mangate / Reprise","recording":{"id":"x2"}}]}]}`
+	mux.HandleFunc("/mb/discid/{id}", func(w http.ResponseWriter, r *http.Request) {
+		fmt.Fprintf(w, `{"id":%q,"releases":[%s]}`, r.PathValue("id"), release)
+	})
+	reply("/mb/release/r1", release)
+	srv := httptest.NewServer(mux)
+	t.Cleanup(srv.Close)
+	return srv
+}
+
+type fixture struct {
+	*testing.T
+	e   *Engine
+	dir string
+}
+
+func setup(t *testing.T) *fixture {
+	srv := services(t)
+	dir := t.TempDir()
+	c, err := config.Load("/nonexistent", false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	c.StateDir, c.StagingDir = dir+"/state", dir+"/staging"
+	c.Library.Movies, c.Library.Shows, c.Library.Music = dir+"/movies", dir+"/shows", dir+"/music"
+	for _, d := range []string{c.StagingDir, c.Library.Movies, c.Library.Shows, c.Library.Music} {
+		if err := os.MkdirAll(d, 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	c.MinFreeGB = 0
+	c.AI.Enabled = false
+	c.Identify.TheDiscDB = ""
+	c.Identify.TrustDiscOrder = false
+	c.TMDB.APIKey, c.TMDB.URL = "k", srv.URL+"/tmdb"
+	c.Fanart.APIKey, c.Fanart.URL = "k", srv.URL+"/fanart"
+	c.MusicBrainz.URL, c.MusicBrainz.CoverArtURL = srv.URL+"/mb", srv.URL+"/caa"
+	c.MakeMKV.Command = dir + "/makemkvcon"
+	s, err := job.Open(c.StateDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	e, err := New(c, s)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return &fixture{t, e, dir}
+}
+
+// disc installs a makemkvcon that serves titles of the given lengths.
+func (f *fixture) disc(label string, minutes ...int) {
+	f.Helper()
+	src := f.TempDir()
+	info := fmt.Sprintf("CINFO:1,6206,\"DVD disc\"\nCINFO:32,0,\"%s\"\n", label)
+	for i, m := range minutes {
+		name := fmt.Sprintf("title_t%02d.mkv", i)
+		info += fmt.Sprintf("TINFO:%d,9,0,\"%d:%02d:00\"\nTINFO:%[1]d,11,0,\"1000\"\nTINFO:%[1]d,27,0,\"%[4]s\"\n", i, m/60, m%60, name)
+		out, err := exec.Command("ffmpeg", "-v", "error", "-f", "lavfi", "-i", "color=s=64x36:r=1", "-t", fmt.Sprint(m*60),
+			"-c:v", "mpeg2video", "-strict", "-1", "-r", "25", src+"/"+name).CombinedOutput()
+		if err != nil {
+			f.Fatalf("%v: %s", err, out)
+		}
+	}
+	if err := os.WriteFile(src+"/info", []byte(info), 0o644); err != nil {
+		f.Fatal(err)
+	}
+	script := fmt.Sprintf("#!/bin/sh\ncase \"$*\" in\n*\" info \"*) cat %[1]s/info;;\n*\" mkv \"*) for d; do :; done; cp %[1]s/*.mkv \"$d\"; echo 'PRGV:1,65536,65536';;\nesac\n", src)
+	if err := os.WriteFile(f.e.Config.MakeMKV.Command, []byte(script), 0o755); err != nil {
+		f.Fatal(err)
+	}
+}
+
+func (f *fixture) rip() {
+	f.Helper()
+	if err := f.e.ripVideo(context.Background(), "/dev/null"); err != nil {
+		f.Fatal(err)
+	}
+}
+
+// work empties the queue and returns the newest job.
+func (f *fixture) work() *job.Job {
+	f.Helper()
+	for f.e.step(context.Background()) {
+	}
+	jobs, err := f.e.Store.List()
+	if err != nil || len(jobs) == 0 {
+		f.Fatal("no jobs", err)
+	}
+	return jobs[len(jobs)-1]
+}
+
+func (f *fixture) want(j *job.Job, s job.State) {
+	f.Helper()
+	if j.State != s {
+		b, _ := json.MarshalIndent(j, "", " ")
+		f.Fatalf("want state %s: %s", s, b)
+	}
+}
+
+func (f *fixture) exists(paths ...string) {
+	f.Helper()
+	for _, p := range paths {
+		if !exists(filepath.Join(f.dir, p)) {
+			out, _ := exec.Command("find", f.dir, "-type", "f").Output()
+			f.Fatalf("%s is missing in:\n%s", p, out)
+		}
+	}
+}
+
+func TestMovie(t *testing.T) {
+	f := setup(t)
+	f.disc("DUNE", 38, 40, 3) // same title twice: only the running time tells
+	f.rip()
+	j := f.work()
+	f.want(j, job.Done)
+	f.exists("movies/Dune (1984)/Dune (1984).mkv", "movies/Dune (1984)/Dune (1984) - Version 2.mkv",
+		"movies/Dune (1984)/extras/DUNE - title 02.mkv", "movies/Dune (1984)/poster.jpg")
+	if exists(j.Dir) {
+		t.Error("staging directory is left")
+	}
+
+	// The same disc again is not ripped.
+	f.rip()
+	if jobs, _ := f.e.Store.List(); len(jobs) != 1 {
+		t.Error("duplicate was ripped")
+	}
+
+	// It was the wrong movie.
+	if _, err := Undo(f.e.Store, f.e.Config.Library, j.ID); err != nil {
+		t.Fatal(err)
+	}
+	if left, _ := os.ReadDir(f.dir + "/movies"); len(left) > 0 {
+		t.Error("undo left", left)
+	}
+	if _, err := identify.Answer(f.e.Store, j.ID, "movie Something Else (1999)"); err != nil {
+		t.Fatal(err)
+	}
+	f.want(f.work(), job.Done)
+	f.exists("movies/Something Else (1999)/Something Else (1999).mkv")
+}
+
+func TestShow(t *testing.T) {
+	f := setup(t)
+	f.disc("THE_KNICK_S1_D1", 60, 30, 30, 5)
+	f.rip()
+	j := f.work()
+	f.want(j, job.NeedsInput) // the order is only a guess without AI
+	if _, err := identify.Answer(f.e.Store, j.ID, "1=2, 2=1"); err != nil {
+		t.Fatal(err)
+	}
+	j = f.work()
+	f.want(j, job.Done)
+	f.exists("shows/The Knick/Season 01/The Knick S01E01 - Method and Madness.mkv",
+		"shows/The Knick/Season 01/The Knick S01E02 - Mr. Paris Shoes.mkv",
+		"shows/The Knick/Season 01/extras/THE_KNICK_S1_D1 - title 03.mkv",
+		"shows/The Knick/poster.jpg", "shows/The Knick/season01-poster.jpg",
+		"staging/"+j.ID+"/title_t00.mkv") // "play all" is kept back
+
+	// The next disc continues where this one ended.
+	f.e.Config.Identify.TrustDiscOrder = true
+	f.disc("THE_KNICK_S1_D2", 31)
+	f.rip()
+	f.want(f.work(), job.Done)
+	f.exists("shows/The Knick/Season 01/The Knick S01E03 - The Busy Flea.mkv")
+
+	// Taking back the first disc keeps the artwork, as the show is still there.
+	if _, err := Undo(f.e.Store, f.e.Config.Library, j.ID); err != nil {
+		t.Fatal(err)
+	}
+	f.exists("shows/The Knick/poster.jpg", "shows/The Knick/Season 01/The Knick S01E03 - The Busy Flea.mkv")
+}
+
+func TestLibraryUnavailable(t *testing.T) {
+	f := setup(t)
+	f.disc("DUNE", 40)
+	f.rip()
+	f.e.Config.Library.Movies += "-unmounted"
+	j := f.work()
+	f.want(j, job.Prepared) // everything else gets done
+	if j.RetryAt.IsZero() || !strings.Contains(j.Error, "not mounted") {
+		t.Error(j.Error)
+	}
+}
+
+// Whatever the user already has must stay exactly as it is.
+func TestExistingMedia(t *testing.T) {
+	f := setup(t)
+	old := f.dir + "/movies/Dune (1984)/Dune (1984).mkv"
+	episode := f.dir + "/shows/The Knick/Season1/The Knick S01E01.mkv"
+	for _, p := range []string{old, episode} {
+		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(p, []byte("precious"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	list := func() string {
+		out, _ := exec.Command("find", f.dir+"/movies", f.dir+"/shows", "-printf", "%p %s %T@\n").Output()
+		return string(out)
+	}
+	before := list()
+
+	f.disc("DUNE", 40)
+	f.rip()
+	movie := f.work()
+	f.want(movie, job.NeedsInput)
+	f.e.Config.Identify.TrustDiscOrder = true
+	f.disc("THE_KNICK_S1_D1", 30, 31)
+	f.rip()
+	f.want(f.work(), job.NeedsInput)
+	if after := list(); after != before {
+		t.Fatalf("library changed without being asked:\n%s\n%s", before, after)
+	}
+
+	if _, err := identify.Answer(f.e.Store, movie.ID, "2"); err != nil {
+		t.Fatal(err)
+	}
+	f.work()
+	f.exists("movies/Dune (1984)/Dune (1984) - Version 2.mkv")
+	if b, _ := os.ReadFile(old); string(b) != "precious" {
+		t.Error("existing movie was changed")
+	}
+	if exists(f.dir + "/movies/Dune (1984)/poster.jpg") {
+		t.Error("artwork was added to somebody else's directory")
+	}
+}
+
+func TestManualPublish(t *testing.T) {
+	f := setup(t)
+	f.e.Config.Library.AutoPublish = false
+	f.disc("DUNE", 40)
+	f.rip()
+	j := f.work()
+	f.want(j, job.Prepared)
+	if left, _ := os.ReadDir(f.dir + "/movies"); len(left) > 0 {
+		t.Error("published without permission")
+	}
+	f.e.update(j.ID, func(j *job.Job) { j.Publish = true })
+	f.want(f.work(), job.Done)
+	f.exists("movies/Dune (1984)/Dune (1984).mkv", "movies/Dune (1984)/poster.jpg")
+}
+
+func TestEncode(t *testing.T) {
+	f := setup(t)
+	f.e.Config.Encode.Enabled = true
+	f.e.Config.Encode.Args = []string{"--encoder", "x265", "--encoder-preset", "ultrafast"}
+	f.e.Config.Encode.OriginalDir = f.dir + "/originals"
+	if err := os.Mkdir(f.dir+"/originals", 0o755); err != nil {
+		t.Fatal(err)
+	}
+	f.disc("DUNE", 40)
+	f.rip()
+	f.want(f.work(), job.Done)
+	path := f.dir + "/movies/Dune (1984)/Dune (1984).mkv"
+	out, _ := exec.Command("ffprobe", "-v", "error", "-show_entries", "stream=codec_name", "-of", "csv=p=0", path).Output()
+	if strings.TrimSpace(string(out)) != "hevc" {
+		t.Errorf("codec %s", out)
+	}
+	if m, _ := filepath.Glob(f.dir + "/originals/*/title_t00.mkv"); len(m) != 1 {
+		t.Error("original is gone")
+	}
+}
+
+func TestMusic(t *testing.T) {
+	f := setup(t)
+	j := &job.Job{Kind: job.Music, State: job.Ripped, Label: "audio CD",
+		TOC:   &job.TOC{First: 1, Last: 2, Leadout: 1000, Offsets: []int{150, 500}, DiscID: "abc-"},
+		Files: []job.File{{Name: "track01.wav", Title: 1}, {Name: "track02.wav", Title: 2}}}
+	if err := f.e.Store.Create(j, f.e.Config.StagingDir); err != nil {
+		t.Fatal(err)
+	}
+	for _, x := range j.Files {
+		if out, err := exec.Command("ffmpeg", "-v", "error", "-f", "lavfi", "-i", "sine", "-t", "1", "-ar", "44100", "-ac", "2", abs(j, x.Name)).CombinedOutput(); err != nil {
+			t.Fatalf("%v: %s", err, out)
+		}
+	}
+	f.want(f.work(), job.Done)
+	path := "music/5uu's/Hunger's Teeth/02 - Mangate - Reprise.flac"
+	f.exists(path)
+	title := func(p string) string {
+		out, _ := exec.Command("metaflac", "--show-tag=TITLE", "--show-tag=MUSICBRAINZ_ALBUMID", filepath.Join(f.dir, p)).Output()
+		return strings.TrimSpace(string(out))
+	}
+	if got := title(path); got != "TITLE=Mangate / Reprise\nMUSICBRAINZ_ALBUMID=r1" {
+		t.Error(got)
+	}
+	if _, err := Undo(f.e.Store, f.e.Config.Library, j.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := identify.Answer(f.e.Store, j.ID, "album Me / Mine (2001)"); err != nil {
+		t.Fatal(err)
+	}
+	f.want(f.work(), job.Done)
+	if got := title("music/Me/Mine/02 - Track 2.flac"); got != "TITLE=Track 2" {
+		t.Error(got)
+	}
+}

@@ -1,0 +1,81 @@
+// Package acoustid recognizes recordings by their sound.
+package acoustid
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"net/http"
+	"net/url"
+	"os/exec"
+	"strconv"
+	"strings"
+	"time"
+)
+
+type Client struct {
+	URL     string
+	AppKey  string
+	UserKey string // required from 2027 on
+}
+
+// Lookup returns the MusicBrainz recordings that sound like the file.
+func (c *Client) Lookup(ctx context.Context, path string) ([]string, error) {
+	ctx, cancel := context.WithTimeout(ctx, 2*time.Minute)
+	defer cancel()
+	out, err := exec.CommandContext(ctx, "fpcalc", "-json", path).Output()
+	if err != nil {
+		return nil, fmt.Errorf("fpcalc: %w", err)
+	}
+	var fp struct {
+		Duration    float64 `json:"duration"`
+		Fingerprint string  `json:"fingerprint"`
+	}
+	if err := json.Unmarshal(out, &fp); err != nil {
+		return nil, fmt.Errorf("fpcalc: %w", err)
+	}
+	form := url.Values{"format": {"json"}, "meta": {"recordingids"},
+		"duration": {strconv.Itoa(int(fp.Duration))}, "fingerprint": {fp.Fingerprint}}
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, c.URL, strings.NewReader(form.Encode()))
+	if err != nil {
+		return nil, err
+	}
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	req.Header.Set("User-Agent", "doener/0.1 (disc archiver)")
+	req.Header.Set("Acoustid-App-Key", c.AppKey)
+	if c.UserKey != "" {
+		req.Header.Set("Acoustid-User-Key", c.UserKey)
+	}
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		return nil, err
+	}
+	defer resp.Body.Close()
+	var res struct {
+		Error struct {
+			Message string `json:"message"`
+		} `json:"error"`
+		Results []struct {
+			Score      float64 `json:"score"`
+			Recordings []struct {
+				ID string `json:"id"`
+			} `json:"recordings"`
+		} `json:"results"`
+	}
+	if err := json.NewDecoder(resp.Body).Decode(&res); err != nil {
+		return nil, fmt.Errorf("AcoustID: %s: %w", resp.Status, err)
+	}
+	if res.Error.Message != "" {
+		return nil, fmt.Errorf("AcoustID: %s", res.Error.Message)
+	}
+	var ids []string
+	for _, r := range res.Results {
+		if r.Score < 0.8 {
+			continue
+		}
+		for _, rec := range r.Recordings {
+			ids = append(ids, rec.ID)
+		}
+	}
+	return ids[:min(len(ids), 3)], nil
+}

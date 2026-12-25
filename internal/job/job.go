@@ -1,0 +1,215 @@
+// Package job holds the persistent state of every disc.
+package job
+
+import (
+	"fmt"
+	"time"
+)
+
+type State string
+
+const (
+	Ripping    State = "ripping"
+	Ripped     State = "ripped"      // waiting to be identified
+	NeedsInput State = "needs-input" // a question is open
+	Ready      State = "ready"       // identified, waiting for encoding and tagging
+	Prepared   State = "prepared"    // finished in the staging area, waiting to be published
+	Done       State = "done"
+	Parked     State = "parked" // the user chose to leave it alone
+	Failed     State = "failed"
+)
+
+type Kind string
+
+const (
+	Video Kind = "video"
+	Music Kind = "music"
+)
+
+type Job struct {
+	ID          string    `json:"id"`
+	Kind        Kind      `json:"kind"`
+	State       State     `json:"state"`
+	Created     time.Time `json:"created"`
+	Updated     time.Time `json:"updated"`
+	Drive       string    `json:"drive,omitempty"`
+	Label       string    `json:"label"`               // volume label
+	DiscName    string    `json:"disc_name,omitempty"` // nicer name found by MakeMKV
+	DiscType    string    `json:"disc_type,omitempty"`
+	Fingerprint string    `json:"fingerprint,omitempty"`
+	Dir         string    `json:"dir"`
+	Files       []File    `json:"files,omitempty"`
+	Artwork     []string  `json:"artwork,omitempty"` // pictures we added to the library
+	TOC         *TOC      `json:"toc,omitempty"`
+	CDText      *CDText   `json:"cd_text,omitempty"`
+
+	Decision Decision  `json:"decision"`
+	Identity *Identity `json:"identity,omitempty"`
+	Publish  bool      `json:"publish,omitempty"` // the user said so, if that is needed
+	Question *Question `json:"question,omitempty"`
+
+	Progress string    `json:"progress,omitempty"`
+	Error    string    `json:"error,omitempty"`
+	Warnings []string  `json:"warnings,omitempty"`
+	Attempts int       `json:"attempts,omitempty"`
+	RetryAt  time.Time `json:"retry_at,omitzero"`
+	Log      []string  `json:"log,omitempty"`
+}
+
+// File is one ripped title or track.
+type File struct {
+	Name     string  `json:"name"` // relative to Job.Dir
+	Title    int     `json:"title"`
+	Seconds  float64 `json:"seconds"`
+	Size     int64   `json:"size,omitempty"`
+	Chapters int     `json:"chapters,omitempty"`
+	// As reported by MakeMKV for the title on the disc.
+	DiscBytes   int64   `json:"disc_bytes,omitempty"`
+	DiscSeconds float64 `json:"disc_seconds,omitempty"`
+	Encoded     bool    `json:"encoded,omitempty"` // encoded, or tagged for music
+	// Dest is set before the file is moved and Moved afterwards, so that an
+	// interrupted move can be continued.
+	Dest  string `json:"dest,omitempty"`
+	Moved bool   `json:"moved,omitempty"`
+}
+
+// TOC is the table of contents of an audio CD, in absolute frames (LBA+150).
+type TOC struct {
+	First   int    `json:"first"`
+	Last    int    `json:"last"`
+	Leadout int    `json:"leadout"`
+	Offsets []int  `json:"offsets"`
+	DiscID  string `json:"disc_id"`
+}
+
+// CDText is what an audio CD says about itself, or what GnuDB says.
+type CDText struct {
+	Artist  string         `json:"artist,omitempty"`
+	Title   string         `json:"title,omitempty"`
+	Year    int            `json:"year,omitempty"`
+	Titles  map[int]string `json:"titles,omitempty"`  // by track number
+	Artists map[int]string `json:"artists,omitempty"` // if they differ
+}
+
+// Decision collects what the user (or a selected choice) has settled. The
+// identification runs again after each answer and treats these as given.
+type Decision struct {
+	Type      string `json:"type,omitempty"` // movie, tv or music
+	TMDBID    int    `json:"tmdb_id,omitempty"`
+	ReleaseID string `json:"release_id,omitempty"`
+	Query     string `json:"query,omitempty"`
+	Title     string `json:"title,omitempty"` // manual entry, without database
+	Artist    string `json:"artist,omitempty"`
+	Year      int    `json:"year,omitempty"`
+	Season    *int   `json:"season,omitempty"`
+	// Title number -> episodes. Empty list = extra, [-1] = leave out.
+	Episodes map[int][]int `json:"episodes,omitempty"`
+	Tracks   *CDText       `json:"tracks,omitempty"` // for a manual album
+	Park     bool          `json:"park,omitempty"`
+	Add      bool          `json:"add,omitempty"` // file it although something similar is there
+}
+
+// LeaveOut marks a title that is not filed in the library.
+const LeaveOut = -1
+
+// Merge applies a further answer. A new work invalidates season and episodes.
+func (d *Decision) Merge(n Decision) {
+	if n.Type != "" || n.TMDBID != 0 || n.ReleaseID != "" || n.Query != "" || n.Title != "" {
+		*d = n
+		return
+	}
+	d.Park = n.Park
+	d.Add = d.Add || n.Add
+	if n.Season != nil {
+		d.Season, d.Episodes = n.Season, nil
+	}
+	if n.Episodes != nil {
+		d.Episodes = n.Episodes
+	}
+}
+
+// Identity is the final result of the identification.
+type Identity struct {
+	Type   string         `json:"type"`
+	TMDBID int            `json:"tmdb_id,omitempty"`
+	Title  string         `json:"title"`
+	Year   int            `json:"year,omitempty"`
+	Season int            `json:"season,omitempty"`
+	Disc   int            `json:"disc,omitempty"`
+	Items  map[int]Item   `json:"items"` // by File.Title
+	Album  *AlbumIdentity `json:"album,omitempty"`
+	Source string         `json:"source"` // how we know
+}
+
+const (
+	RoleMain    = "main"
+	RoleVersion = "version"
+	RoleEpisode = "episode"
+	RoleExtra   = "extra"
+	RoleSkip    = "skip"
+	RoleTrack   = "track"
+)
+
+type Item struct {
+	Role     string `json:"role"`
+	Title    string `json:"title,omitempty"`
+	Artist   string `json:"artist,omitempty"`
+	Episodes []int  `json:"episodes,omitempty"`
+	MBID     string `json:"mbid,omitempty"`
+}
+
+type AlbumIdentity struct {
+	Artist    string `json:"artist"`
+	Date      string `json:"date,omitempty"`
+	ReleaseID string `json:"release_id,omitempty"`
+	GroupID   string `json:"group_id,omitempty"`
+	ArtistID  string `json:"artist_id,omitempty"`
+	Disc      int    `json:"disc"`
+	Discs     int    `json:"discs"`
+	Tracks    int    `json:"tracks"`
+}
+
+const (
+	AskWork     = "work"
+	AskSeason   = "season"
+	AskEpisodes = "episodes"
+	AskRelease  = "release"
+	AskExists   = "exists"
+)
+
+type Question struct {
+	Kind    string    `json:"kind"`
+	Text    string    `json:"text"`
+	Choices []Choice  `json:"choices,omitempty"`
+	Asked   time.Time `json:"asked"`
+}
+
+type Choice struct {
+	Label    string   `json:"label"`
+	Image    string   `json:"image,omitempty"` // URL of a poster
+	Decision Decision `json:"decision"`
+}
+
+// Name is what we call the disc in messages.
+func (j *Job) Name() string {
+	switch {
+	case j.Identity != nil && j.Identity.Type == "tv":
+		return fmt.Sprintf("%s, season %d", j.Identity.Title, j.Identity.Season)
+	case j.Identity != nil && j.Identity.Album != nil:
+		return j.Identity.Album.Artist + " - " + j.Identity.Title
+	case j.Identity != nil && j.Identity.Year != 0:
+		return fmt.Sprintf("%s (%d)", j.Identity.Title, j.Identity.Year)
+	case j.Identity != nil:
+		return j.Identity.Title
+	case j.DiscName != "":
+		return j.DiscName
+	case j.Label != "":
+		return j.Label
+	}
+	return "unnamed disc"
+}
+
+// Logf appends to the job's own history.
+func (j *Job) Logf(format string, args ...any) {
+	j.Log = append(j.Log, time.Now().Format("2006-01-02 15:04:05 ")+fmt.Sprintf(format, args...))
+}

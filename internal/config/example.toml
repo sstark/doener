@@ -1,0 +1,132 @@
+# doener configuration. Every value shown here is the default.
+
+# Job database (small) and working area for rips (large: a UHD can need 100 GB).
+# Empty = ~/.local/state/doener and ~/.local/share/doener/staging
+state_dir = ""
+staging_dir = ""
+
+# Drives to watch, e.g. ["/dev/sr0"]. Empty = all optical drives.
+drives = []
+
+# Open the tray when a disc is finished.
+eject = true
+
+# Eject discs that were archived before instead of ripping them again.
+skip_duplicates = true
+
+# Don't start a rip that would leave less free space than this in staging_dir.
+min_free_gb = 20
+
+# Run on events; "event" and "message" are appended as arguments. Events:
+# swap (insert next disc), question, done, error.
+# Example: ["notify-send", "-a", "doener"]
+notify_command = []
+
+[makemkv]
+command = "makemkvcon"
+# File with the registration key. It is registered with MakeMKV if it isn't yet.
+# Not needed if you have already registered MakeMKV yourself.
+key_file = ""
+# Ignore titles shorter than this many seconds.
+min_length = 120
+# Give up when MakeMKV is silent for this long.
+stall_minutes = 30
+# Some Blu-rays carry hundreds of fake playlists that shuffle the same video
+# segments. Rip at most this many of such look-alikes.
+max_permutations = 3
+
+[cd]
+command = "cdparanoia"
+# After this many minutes on one track, retry it without error correction.
+track_minutes = 30
+
+[library]
+# All work is done in staging_dir. The library is only touched in the very last
+# step, when finished files are moved there. Nothing that exists is changed.
+# With auto_publish = false even that waits for "doener publish".
+auto_publish = true
+# These directories must exist. doener never creates them itself, so that an
+# unmounted network share is noticed instead of filling up the local disk.
+movies = "~/doener/movies"
+shows = "~/doener/shows"
+music = "~/doener/music"
+# Go templates, without file extension.
+# Movie: Title Year TMDBID   Episode: Show Year TMDBID Season SE Title
+# Track: Artist AlbumArtist Album Year Disc Discs Track Title
+movie_name = "{{.Title}}{{if .Year}} ({{.Year}}){{end}}/{{.Title}}{{if .Year}} ({{.Year}}){{end}}"
+episode_name = "{{.Show}}/Season {{printf \"%02d\" .Season}}/{{.Show}} {{.SE}}{{if .Title}} - {{.Title}}{{end}}"
+track_name = "{{.AlbumArtist}}/{{.Album}}/{{if gt .Discs 1}}{{.Disc}}-{{end}}{{printf \"%02d\" .Track}} - {{.Title}}"
+
+[tmdb]
+# Free key from https://www.themoviedb.org/settings/api (v3 key or v4 token).
+# Better keep it in a file of its own. $TMDB_API_KEY takes precedence.
+api_key = ""
+api_key_file = ""
+# Language of titles, and the preferred subtitle language for the AI.
+language = "en-US"
+url = "https://api.themoviedb.org/3"
+
+[fanart]
+# Posters, backdrops and logos from https://fanart.tv, saved next to the media.
+# Without a key there is no artwork (album covers come from MusicBrainz too).
+# $FANART_API_KEY takes precedence.
+api_key = ""
+api_key_file = ""
+url = "https://webservice.fanart.tv/v3"
+
+[musicbrainz]
+url = "https://musicbrainz.org/ws/2"
+cover_art_url = "https://coverartarchive.org"
+# Preferred release countries when one disc matches several editions.
+countries = ["DE", "XE", "GB", "US"]
+
+[gnudb]
+# Successor of freedb. It demands an e-mail address and gets to see it, so this
+# is off unless you enter one.
+email = ""
+url = "https://gnudb.gnudb.org/~cddb/cddb.cgi"
+
+[acoustid]
+# Recognizes CDs by their sound, if disc ID and CD-Text don't help. Needs a free
+# application key (https://acoustid.org/new-application), and from 2027 on the
+# user key of your account as well.
+app_key_file = ""
+user_key_file = ""
+url = "https://api.acoustid.org/v2/lookup"
+
+[ai]
+# Local Ollama server, asked only if databases and disc order don't settle it.
+# It reads the subtitles, so the model must be able to see images.
+enabled = true
+url = "http://localhost:11434"
+model = "qwen3-vl:8b-instruct"
+# Pictures shown to the model for titles without subtitles.
+frames = 12
+# Every question is put five times with the options shuffled. You are asked
+# instead if less than this share of the answers agrees.
+min_confidence = 0.8
+
+[identify]
+# Accept episodes in disc order if the first one is known (disc 1, or the disc
+# before was archived) and the running times don't contradict. Otherwise the AI
+# has a look, and then you are asked.
+trust_disc_order = true
+# TheDiscDB knows the titles of many discs. No key needed. Empty = don't use it.
+thediscdb_url = "https://thediscdb.com/graphql"
+
+[encode]
+# Re-encode video with HandBrake before it goes to the library. All audio and
+# subtitle tracks are kept as they are, except PCM, which becomes FLAC.
+enabled = false
+command = "HandBrakeCLI"
+# Picture settings; the rest is added by doener. The preset only says that
+# nothing is scaled down. Without an NVIDIA card use e.g. "x265_10bit".
+args = [
+  "--preset", "H.265 NVENC 2160p 4K",
+  "--encoder", "nvenc_h265_10bit", "--encoder-preset", "slow", "--quality", "22",
+  "--comb-detect", "--decomb",
+]
+# Keep HDR titles as they are.
+skip_hdr = true
+# Where the untouched rips go. Empty = the original is deleted after encoding.
+original_dir = ""

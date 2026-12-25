@@ -1,0 +1,213 @@
+package identify
+
+import (
+	"errors"
+	"fmt"
+	"regexp"
+	"slices"
+	"strconv"
+	"strings"
+	"time"
+
+	"git.home/seb/doener/internal/job"
+)
+
+// Help explains the possible answers to a kind of question.
+func Help(kind string) string {
+	const park = "  park                      leave the files alone for now\n"
+	const search = "  search <words>            look for something else\n"
+	switch kind {
+	case job.AskExists:
+		return park
+	case job.AskSeason:
+		return "  season <n>                season number (0 = specials)\n" + search + park
+	case job.AskEpisodes:
+		return `  5-8                       the episodes in disc order
+  0=5, 1=6+7, 2=extra, 3=skip   title number = episode(s)
+` + "  season <n>                it's another season\n" + search + park
+	case job.AskRelease:
+		return "  search <artist album>     search MusicBrainz\n" +
+			"  mb <release-id or URL>    a certain MusicBrainz release\n" +
+			"  album <artist> / <title> (<year>)   enter it by hand\n" + park
+	}
+	return search + `  movie <title> (<year>)    enter it by hand
+  tv <title> (<year>)       enter it by hand
+  tmdb movie|tv <id>        a certain TMDB entry (or paste its URL)
+` + park
+}
+
+// QuestionKind is what the job wants to know, also if nothing is open.
+func QuestionKind(j *job.Job) string {
+	switch {
+	case j.Question != nil:
+		return j.Question.Kind
+	case j.Kind == job.Music:
+		return job.AskRelease
+	}
+	return job.AskWork
+}
+
+var (
+	withYear = regexp.MustCompile(`^(.*?)\s*\((\d{4})\)$`)
+	tmdbURL  = regexp.MustCompile(`themoviedb\.org/(movie|tv)/(\d+)`)
+	uuid     = regexp.MustCompile(`[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}`)
+	epRange  = regexp.MustCompile(`^(\d+)(?:\s*-\s*(\d+))?$`)
+)
+
+// Parse turns an answer into a decision.
+func Parse(j *job.Job, text string) (job.Decision, error) {
+	var none job.Decision
+	text = strings.TrimSpace(text)
+	kind := QuestionKind(j)
+
+	// "ok" and plain numbers select a choice.
+	if n, err := strconv.Atoi(text); err == nil || strings.EqualFold(text, "ok") {
+		if err != nil {
+			n = 1
+		}
+		if j.Question == nil || n < 1 || n > len(j.Question.Choices) {
+			return none, fmt.Errorf("there is no choice %d", n)
+		}
+		return j.Question.Choices[n-1].Decision, nil
+	}
+	if m := tmdbURL.FindStringSubmatch(text); m != nil && j.Kind == job.Video {
+		id, err := strconv.Atoi(m[2])
+		return job.Decision{Type: m[1], TMDBID: id}, err
+	}
+
+	word, rest, _ := strings.Cut(text, " ")
+	rest = strings.TrimSpace(rest)
+	title, year := rest, 0
+	if m := withYear.FindStringSubmatch(rest); m != nil {
+		title = m[1]
+		year, _ = strconv.Atoi(m[2])
+	}
+	switch word = strings.ToLower(word); {
+	case word == "park" && rest == "":
+		return job.Decision{Park: true}, nil
+	case word == "search" && rest != "":
+		return job.Decision{Query: rest}, nil
+	case j.Kind == job.Music && word == "mb":
+		if id := uuid.FindString(strings.ToLower(rest)); id != "" {
+			return job.Decision{Type: "music", ReleaseID: id}, nil
+		}
+		return none, errors.New("that is not a MusicBrainz ID")
+	case j.Kind == job.Music && word == "album":
+		artist, album, ok := strings.Cut(title, " / ")
+		if !ok || artist == "" || album == "" {
+			return none, errors.New("write it as: album <artist> / <title> (<year>)")
+		}
+		return job.Decision{Type: "music", Artist: strings.TrimSpace(artist), Title: strings.TrimSpace(album), Year: year}, nil
+	case j.Kind == job.Video && (word == "movie" || word == "tv") && title != "":
+		return job.Decision{Type: word, Title: title, Year: year}, nil
+	case j.Kind == job.Video && word == "tmdb":
+		t, id, _ := strings.Cut(rest, " ")
+		n, err := strconv.Atoi(strings.TrimSpace(id))
+		if err != nil || n < 1 || t != "movie" && t != "tv" {
+			return none, errors.New("write it as: tmdb movie|tv <id>")
+		}
+		return job.Decision{Type: t, TMDBID: n}, nil
+	case word == "season" && (kind == job.AskSeason || kind == job.AskEpisodes):
+		n, err := strconv.Atoi(rest)
+		if err != nil || n < 0 {
+			return none, errors.New("write it as: season <n>")
+		}
+		return job.Decision{Season: &n}, nil
+	case kind == job.AskEpisodes:
+		m, err := parseEpisodes(j, text)
+		return job.Decision{Episodes: m}, err
+	}
+	return none, fmt.Errorf("I don't understand %q", text)
+}
+
+func parseEpisodes(j *job.Job, text string) (map[int][]int, error) {
+	// Start from the proposal, so that extras stay extras.
+	proposal := map[int][]int{}
+	if j.Question != nil && len(j.Question.Choices) > 0 {
+		proposal = j.Question.Choices[0].Decision.Episodes
+	}
+	out := map[int][]int{}
+	var titles []int // that are episodes
+	for _, f := range j.Files {
+		out[f.Title] = slices.Clone(proposal[f.Title])
+		if p := proposal[f.Title]; len(p) > 0 && p[0] != job.LeaveOut {
+			titles = append(titles, f.Title)
+		}
+	}
+	slices.Sort(titles)
+
+	if m := epRange.FindStringSubmatch(text); m != nil {
+		from, _ := strconv.Atoi(m[1])
+		to, _ := strconv.Atoi(m[2])
+		if to-from+1 != len(titles) {
+			return nil, fmt.Errorf("%d-%d are %d episodes, but there are %d titles; use the form 0=5, 1=6 instead", from, to, to-from+1, len(titles))
+		}
+		for i, t := range titles {
+			out[t] = []int{from + i}
+		}
+		return out, nil
+	}
+
+	for part := range strings.SplitSeq(text, ",") {
+		left, right, ok := strings.Cut(part, "=")
+		t, err := strconv.Atoi(strings.TrimSpace(left))
+		if !ok || err != nil {
+			return nil, fmt.Errorf("I don't understand %q", strings.TrimSpace(part))
+		}
+		if _, exists := out[t]; !exists {
+			return nil, fmt.Errorf("there is no title %d", t)
+		}
+		switch right = strings.ToLower(strings.TrimSpace(right)); right {
+		case "extra":
+			out[t] = []int{}
+		case "skip":
+			out[t] = []int{job.LeaveOut}
+		default:
+			out[t] = nil
+			for e := range strings.SplitSeq(right, "+") {
+				n, err := strconv.Atoi(strings.TrimSpace(e))
+				if err != nil || n < 0 {
+					return nil, fmt.Errorf("%q is not an episode", e)
+				}
+				out[t] = append(out[t], n)
+			}
+		}
+	}
+	used := map[int]int{}
+	for t, nums := range out {
+		for _, n := range nums {
+			if other, dup := used[n]; dup && n != job.LeaveOut {
+				return nil, fmt.Errorf("titles %d and %d are both episode %d", min(t, other), max(t, other), n)
+			}
+			used[n] = t
+		}
+	}
+	return out, nil
+}
+
+// Answer stores the user's answer. The job is then identified again.
+func Answer(s *job.Store, id, text string) (*job.Job, error) {
+	return s.Update(id, func(j *job.Job) error {
+		switch j.State {
+		case job.NeedsInput, job.Parked:
+		default:
+			return fmt.Errorf("job %s has no open question (it is %s)", j.ID, j.State)
+		}
+		d, err := Parse(j, text)
+		if err != nil {
+			return err
+		}
+		j.Decision.Merge(d)
+		j.State = job.Ripped
+		if d.Add && j.Identity != nil {
+			j.State = job.Prepared // this only comes up when publishing
+		}
+		j.Question, j.Error, j.Attempts, j.RetryAt = nil, "", 0, time.Time{}
+		if d.Park {
+			j.State = job.Parked
+			j.Decision.Park = false
+		}
+		j.Logf("answer: %s", text)
+		return nil
+	})
+}

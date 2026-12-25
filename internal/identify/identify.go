@@ -1,0 +1,89 @@
+// Package identify finds out what is on a disc. It never waits for the user:
+// when in doubt it returns a question, and runs again once that is answered.
+package identify
+
+import (
+	"context"
+	"errors"
+	"log"
+	"path/filepath"
+	"time"
+
+	"git.home/seb/doener/internal/acoustid"
+	"git.home/seb/doener/internal/config"
+	"git.home/seb/doener/internal/discdb"
+	"git.home/seb/doener/internal/gnudb"
+	"git.home/seb/doener/internal/job"
+	"git.home/seb/doener/internal/llm"
+	"git.home/seb/doener/internal/media"
+	"git.home/seb/doener/internal/musicbrainz"
+	"git.home/seb/doener/internal/tmdb"
+)
+
+type Identifier struct {
+	Config   *config.Config
+	Store    *job.Store
+	TMDB     *tmdb.Client
+	MB       *musicbrainz.Client
+	GnuDB    *gnudb.Client    // nil = disabled
+	AcoustID *acoustid.Client // nil = disabled
+	Discs    *discdb.Client   // nil = disabled
+	AI       *llm.Client      // nil = disabled
+}
+
+// Identify returns either an identity or a question. Errors are temporary
+// problems such as a missing network connection.
+func (x *Identifier) Identify(ctx context.Context, j *job.Job) (*job.Identity, *job.Question, error) {
+	if j.Kind == job.Music {
+		return x.music(ctx, j)
+	}
+	return x.video(ctx, j)
+}
+
+func ask(kind, text string, choices ...job.Choice) *job.Question {
+	return &job.Question{Kind: kind, Text: text, Choices: choices, Asked: time.Now()}
+}
+
+// lines is how many subtitles of a title the AI gets to read.
+const lines = 120
+
+// evidence collects what the AI can judge a title by: dialogue if there are
+// subtitles, otherwise pictures. Both may be empty.
+func (x *Identifier) evidence(ctx context.Context, j *job.Job, name string) (dialogue string, pictures [][]byte) {
+	path := filepath.Join(j.Dir, name)
+	text, sheets, err := media.Subtitles(ctx, path, x.Config.TMDB.Language, j.Dir, lines)
+	if err == nil && len(sheets) > 0 {
+		text, err = x.AI.Read(ctx, sheets)
+	}
+	if err == nil && len(text) > 200 {
+		return text, nil
+	}
+	if err != nil && !errors.Is(err, media.ErrNoSubtitles) && ctx.Err() == nil {
+		log.Printf("%s: can't read the subtitles of %s: %v", j.ID, name, err)
+	}
+	pictures, err = media.Frames(ctx, path, x.Config.AI.Frames)
+	if err != nil && ctx.Err() == nil {
+		log.Printf("%s: %v", j.ID, err)
+	}
+	return "", pictures
+}
+
+// choose asks the AI. A broken AI must not stop anything.
+func (x *Identifier) choose(ctx context.Context, task string, options []string, images [][]byte) llm.Verdict {
+	v, err := x.AI.Choose(ctx, task, options, images)
+	if err != nil {
+		if ctx.Err() == nil {
+			log.Printf("AI is not available: %v", err)
+		}
+		return llm.Verdict{Choice: -1}
+	}
+	return v
+}
+
+func shorten(s string, n int) string {
+	r := []rune(s)
+	if len(r) <= n {
+		return s
+	}
+	return string(r[:n]) + "…"
+}
