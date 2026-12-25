@@ -77,8 +77,8 @@ func rootCommand() *cobra.Command {
 	}
 	// forJob adds a command that takes exactly one job. offered tells which
 	// jobs are worth suggesting.
-	forJob := func(name, short string, offered func(*job.Job) bool, run func(*app, *job.Job) error) {
-		add("jobs", &cobra.Command{Use: name + " <job>", Short: short, ValidArgsFunction: completeJob(&path, offered),
+	forJob := func(name, short string, offered func(*job.Job) bool, run func(*app, *job.Job) error, aliases ...string) {
+		add("jobs", &cobra.Command{Use: name + " <job>", Aliases: aliases, Short: short, ValidArgsFunction: completeJob(&path, offered),
 			Args: func(cmd *cobra.Command, args []string) error {
 				if len(args) != 1 {
 					return fmt.Errorf("usage: %s", cmd.UseLine())
@@ -137,7 +137,7 @@ func rootCommand() *cobra.Command {
 		func(a *app, _ *cobra.Command, args []string) error { return a.publish(args) })
 	forJob("retry", "Identify or file a job again", func(j *job.Job) bool { return checkRetry(j) == nil }, (*app).retry)
 	forJob("extras", "Get the making-ofs etc. of a movie that were left out",
-		func(j *job.Job) bool { return checkExtras(j) == nil && !j.Extras }, (*app).extras)
+		func(j *job.Job) bool { return checkExtras(j) == nil && !j.Extras }, (*app).extras, "mitalles")
 	forJob("undo", "Take a job back out of the library and ask what it is", func(j *job.Job) bool { return j.State == job.Done }, (*app).undo)
 	forJob("clean", "Delete what is left of a job in the staging area",
 		func(j *job.Job) bool { return checkClean(j) == nil && (j.State != job.Done || len(leftovers(j)) > 0) }, (*app).clean)

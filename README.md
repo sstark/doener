@@ -75,7 +75,7 @@ completion --help`. Titles work as well: `doener show inception`.
 ## Extras
 
 Of movies, only the movie is ripped, without making-ofs and trailers. To get them for one
-movie, run `doener extras <job>` (see `doener status --all`) and insert the disc again: then
+movie, run `doener extras <job>`, or `doener mitalles <job>` (see `doener status --all`) and insert the disc again: then
 only the extras are ripped, to `extras/` next to the movie. `movie_extras = true` always
 rips them. A version that is just the movie with extras cut in is left out as well.
 Discs with nothing but extras are kept, and so are the extras of shows.

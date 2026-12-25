@@ -57,6 +57,7 @@ func TestCompletion(t *testing.T) {
 		{"publish|", ready},
 		{"undo|", done},
 		{"extras|", langs + " " + ready + " " + done},
+		{"mitalles|", langs + " " + ready + " " + done},
 		{"retry|", langs + " " + ready},
 		{"answer|", langs},
 		{"answer|" + langs + "|", "1 2 all keep park"},
