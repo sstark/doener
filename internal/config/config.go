@@ -19,13 +19,14 @@ import (
 var Example string
 
 type Config struct {
-	StateDir       string   `toml:"state_dir"`
-	StagingDir     string   `toml:"staging_dir"`
-	Drives         []string `toml:"drives"`
-	Eject          bool     `toml:"eject"`
-	SkipDuplicates bool     `toml:"skip_duplicates"`
-	MinFreeGB      int      `toml:"min_free_gb"`
-	NotifyCommand  []string `toml:"notify_command"`
+	StateDir             string   `toml:"state_dir"`
+	StagingDir           string   `toml:"staging_dir"`
+	Drives               []string `toml:"drives"`
+	Eject                bool     `toml:"eject"`
+	SkipDuplicates       bool     `toml:"skip_duplicates"`
+	MinFreeGB            int      `toml:"min_free_gb"`
+	NotifyCommand        []string `toml:"notify_command"`
+	DesktopNotifications bool     `toml:"desktop_notifications"`
 
 	MakeMKV     MakeMKV     `toml:"makemkv"`
 	CD          CD          `toml:"cd"`

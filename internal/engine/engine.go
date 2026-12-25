@@ -155,6 +155,12 @@ func (e *Engine) Run(ctx context.Context, once bool) error {
 		}
 	}
 
+	if e.Config.DesktopNotifications && isService() {
+		popups, stop := context.WithCancel(ctx)
+		defer stop()
+		go e.popups(popups)
+	}
+
 	var rippers, worker sync.WaitGroup
 	ripped := make(chan struct{})
 	for _, dev := range drives {

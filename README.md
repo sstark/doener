@@ -65,6 +65,12 @@ Audio CDs: MusicBrainz disc ID, CD-Text, GnuDB (only with an e-mail address), Ac
 
 CDs are always stored as FLAC.
 
+## Notifications
+
+As a systemd service, doener shows open questions as popups on the desktop
+(`desktop_notifications`). For everything else, such as "ready for the next disc" on your
+phone, `notify_command` runs any program on every event.
+
 ## Shell completion
 
 The Nix package installs completions for bash, zsh and fish. They know the jobs: `doener show

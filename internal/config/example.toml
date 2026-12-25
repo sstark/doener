@@ -21,6 +21,9 @@ min_free_gb = 20
 # swap (insert next disc), question, done, error.
 # Example: ["notify-send", "-a", "doener"]
 notify_command = []
+# Show new questions as a popup on the desktop when running as a systemd service.
+# Independent of notify_command. Uses notify-send.
+desktop_notifications = true
 
 [makemkv]
 command = "makemkvcon"

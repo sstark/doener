@@ -8,6 +8,7 @@
     chromaprint,
     ffmpeg,
     flac,
+    libnotify,
     util-linux,
     # Optional: put makemkvcon and HandBrakeCLI into the closure as well.
     # Otherwise they are taken from the PATH.
@@ -57,6 +58,7 @@ buildGoModule {
                     chromaprint
                     ffmpeg
                     flac
+                    libnotify
                     util-linux
                 ]
                 ++ lib.optional withMakemkv makemkv
