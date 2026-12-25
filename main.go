@@ -321,7 +321,7 @@ func (a *app) answer(args []string) error {
 			return err
 		}
 		if len(args) > 1 {
-			if _, err := identify.Answer(a.store, j.ID, strings.Join(args[1:], " ")); err != nil {
+			if _, err := identify.Answer(a.store, a.config.Languages, j.ID, strings.Join(args[1:], " ")); err != nil {
 				return err
 			}
 			a.hint()
@@ -363,11 +363,17 @@ func (a *app) answer(args []string) error {
 				fmt.Print("  1, 2, ...                 one of the choices\n", identify.Help(identify.QuestionKind(j)))
 				continue
 			}
-			if _, err := identify.Answer(a.store, j.ID, line); err != nil {
+			next, err := identify.Answer(a.store, a.config.Languages, j.ID, line)
+			if err != nil {
 				fmt.Println(err)
 				continue
 			}
 			answered = true
+			if next.State == job.NeedsInput { // one more thing
+				j = next
+				printQuestion(j.Question)
+				continue
+			}
 			break
 		}
 	}
@@ -430,7 +436,7 @@ func (a *app) retry(j *job.Job) error {
 			return errors.New("nothing was ripped; insert the disc again")
 		case j.State == job.Ripping || j.State == job.Done:
 			return fmt.Errorf("job %s is %s", j.ID, j.State)
-		case j.Identity != nil:
+		case j.Identity != nil && (j.Question == nil || j.Question.Kind != job.AskVersions && j.Question.Kind != job.AskLanguages):
 			j.State = job.Ready
 		default:
 			j.State = job.Ripped
@@ -517,6 +523,14 @@ func (a *app) doctor(ctx context.Context) error {
 	if f := a.config.MakeMKV.KeyFile; f != "" {
 		_, err := config.ReadSecret(f)
 		check("MakeMKV key file", err)
+	}
+	if c := a.config.Encode; c.Enabled {
+		help, _ := exec.Command(c.Command, "--help").Output()
+		var err error
+		if !strings.Contains(string(help), " "+c.Encoder+"\n") {
+			err = errors.New("not available in " + c.Command)
+		}
+		check("encoder "+c.Encoder, err)
 	}
 	if a.config.AI.Enabled {
 		check("AI model "+a.config.AI.Model, (&llm.Client{URL: a.config.AI.URL, Model: a.config.AI.Model}).Check(ctx))

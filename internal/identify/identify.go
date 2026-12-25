@@ -31,13 +31,19 @@ type Identifier struct {
 	AI       *llm.Client      // nil = disabled
 }
 
-// Identify returns either an identity or a question. Errors are temporary
+// Identify returns an identity or a question; both if the work is known and
+// only the choice of versions or languages is open. Errors are temporary
 // problems such as a missing network connection.
 func (x *Identifier) Identify(ctx context.Context, j *job.Job) (*job.Identity, *job.Question, error) {
 	if j.Kind == job.Music {
 		return x.music(ctx, j)
 	}
-	return x.video(ctx, j)
+	id, q, err := x.video(ctx, j)
+	if q == nil && err == nil {
+		x.earlierLanguages(j, id)
+		q = followUp(j, id, x.Config.Languages)
+	}
+	return id, q, err
 }
 
 func ask(kind, text string, choices ...job.Choice) *job.Question {

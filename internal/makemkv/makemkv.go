@@ -39,6 +39,8 @@ type Title struct {
 	Source   string // e.g. 00800.mpls
 	Segments string // e.g. 1,2,5-7
 	Output   string // file name MakeMKV will use
+	// Languages of the tracks on the disc
+	Audio, Subtitles []string
 }
 
 type Disc struct {
@@ -46,6 +48,8 @@ type Disc struct {
 	Name   string
 	Label  string
 	Titles []Title
+
+	track string // type of the current track, while parsing
 }
 
 // Fingerprint identifies the pressing, independent of the drive.
@@ -109,6 +113,21 @@ func (d *Disc) set(kind string, f []string) {
 			d.Name = v
 		case 32:
 			d.Label = v
+		}
+	case "SINFO": // title, stream, attribute, code, value
+		if len(f) < 5 {
+			return
+		}
+		n, _ := strconv.Atoi(f[0])
+		i := slices.IndexFunc(d.Titles, func(t Title) bool { return t.ID == n })
+		switch {
+		case i < 0:
+		case f[2] == "1": // type
+			d.track = f[3]
+		case f[2] == "3" && d.track == "6202":
+			d.Titles[i].Audio = append(d.Titles[i].Audio, f[4])
+		case f[2] == "3" && d.track == "6203":
+			d.Titles[i].Subtitles = append(d.Titles[i].Subtitles, f[4])
 		}
 	case "TINFO":
 		n, err := strconv.Atoi(f[0])

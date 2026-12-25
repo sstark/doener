@@ -16,14 +16,19 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+
+	"git.home/seb/doener/internal/job"
 )
 
 type Stream struct {
-	Index         int               `json:"index"`
-	Type          string            `json:"codec_type"`
-	Codec         string            `json:"codec_name"`
-	Width         int               `json:"width"`
-	Height        int               `json:"height"`
+	Index       int    `json:"index"`
+	Type        string `json:"codec_type"`
+	Codec       string `json:"codec_name"`
+	Width       int    `json:"width"`
+	Height      int    `json:"height"`
+	Disposition struct {
+		Default int `json:"default"`
+	} `json:"disposition"`
 	ColorTransfer string            `json:"color_transfer"`
 	Tags          map[string]string `json:"tags"`
 }
@@ -69,17 +74,9 @@ func Probe(ctx context.Context, path string) (*Info, error) {
 	return &Info{sec, r.Streams}, nil
 }
 
-// ISO 639-1 to the codes used in Matroska files.
-var languages = map[string][]string{
-	"en": {"eng"}, "de": {"ger", "deu"}, "fr": {"fre", "fra"}, "es": {"spa"}, "it": {"ita"},
-	"nl": {"dut", "nld"}, "pt": {"por"}, "sv": {"swe"}, "da": {"dan"}, "no": {"nor"}, "pl": {"pol"},
-	"ja": {"jpn"}, "fi": {"fin"}, "cs": {"cze", "ces"}, "ru": {"rus"},
-}
-
 // subtitle picks a picture or text subtitle: preferred language, then English,
 // then anything. It returns the position among the subtitle streams, or -1.
 func (i *Info) subtitle(language string) (pos int, bitmap bool) {
-	short, _, _ := strings.Cut(language, "-")
 	best, bestRank := -1, 99
 	n := 0
 	for _, s := range i.Streams {
@@ -87,9 +84,9 @@ func (i *Info) subtitle(language string) (pos int, bitmap bool) {
 			continue
 		}
 		rank := 2
-		if lang := s.Tags["language"]; slices.Contains(languages[short], lang) {
+		if lang := Language(s.Tags["language"]); lang == Language(language) {
 			rank = 0
-		} else if lang == "eng" {
+		} else if lang == "en" {
 			rank = 1
 		}
 		if rank < bestRank {
@@ -99,6 +96,84 @@ func (i *Info) subtitle(language string) (pos int, bitmap bool) {
 		n++
 	}
 	return best, bitmap
+}
+
+// Audio lists the audio tracks.
+func (i *Info) Audio() (out []job.Audio) {
+	for _, s := range i.Streams {
+		if s.Type != "audio" {
+			continue
+		}
+		a := job.Audio{Language: Language(s.Tags["language"])}
+		for k, v := range s.Tags { // e.g. NUMBER_OF_BYTES-eng, by MakeMKV
+			if strings.HasPrefix(k, "NUMBER_OF_BYTES") {
+				a.Bytes, _ = strconv.ParseInt(v, 10, 64)
+			}
+		}
+		out = append(out, a)
+	}
+	return out
+}
+
+// Languages returns the languages of all tracks of a kind.
+func (i *Info) Languages(kind string) map[string]bool {
+	m := map[string]bool{}
+	for _, s := range i.Streams {
+		if l := Language(s.Tags["language"]); s.Type == kind && l != "" {
+			m[l] = true
+		}
+	}
+	return m
+}
+
+// KeepAudio copies a file without the audio in other languages. Tracks of
+// undefined language are kept. If nothing has to go, it returns ErrSkipped.
+func KeepAudio(ctx context.Context, src, dst string, languages []string) error {
+	in, err := Probe(ctx, src)
+	if err != nil {
+		return err
+	}
+	args := []string{"-v", "error", "-nostdin", "-y", "-i", src, "-map", "0"}
+	dropped, dropsDefault := 0, false
+	tracks := in.Audio()
+	n := -1
+	for _, s := range in.Streams {
+		if s.Type != "audio" {
+			continue
+		}
+		n++
+		if l := tracks[n].Language; l == "" || slices.Contains(languages, l) {
+			continue
+		}
+		args = append(args, "-map", fmt.Sprintf("-0:a:%d", n))
+		dropped++
+		dropsDefault = dropsDefault || s.Disposition.Default == 1
+	}
+	if dropped == 0 || dropped == len(tracks) { // never leave a silent movie
+		return ErrSkipped
+	}
+	args = append(args, "-map_metadata", "0", "-map_chapters", "0", "-c", "copy")
+	if dropsDefault {
+		args = append(args, "-disposition:a:0", "default")
+	}
+	if _, err := run(ctx, "ffmpeg", append(args, "-max_muxing_queue_size", "4096", dst)...); err != nil {
+		return err
+	}
+	out, err := Probe(ctx, dst)
+	if err != nil {
+		return err
+	}
+	if math.Abs(in.Seconds-out.Seconds) > max(5, 0.005*in.Seconds) || len(out.Streams) != len(in.Streams)-dropped {
+		return fmt.Errorf("removing audio from %s failed: %.0f of %.0f seconds, %d instead of %d tracks",
+			filepath.Base(src), out.Seconds, in.Seconds, len(out.Streams), len(in.Streams)-dropped)
+	}
+	return nil
+}
+
+// Width returns the width of the picture.
+func (i *Info) Width() int {
+	w, _ := i.size()
+	return w
 }
 
 // spread picks n evenly distributed elements.
@@ -142,9 +217,28 @@ func Frames(ctx context.Context, path string, n int) ([][]byte, error) {
 func ftoa(f float64) string { return strconv.FormatFloat(f, 'f', 3, 64) }
 
 type EncodeOptions struct {
-	Command string // HandBrakeCLI
-	Args    []string
-	SkipHDR bool
+	Command                  string // HandBrakeCLI
+	Encoder, Preset, Profile string
+	SD, HD, UHD              float64 // constant quality
+	Deinterlace              bool
+	ExtraArgs                []string
+	SkipHDR                  bool
+}
+
+func (o EncodeOptions) args(width int) []string {
+	quality := o.HD
+	if width <= 1024 {
+		quality = o.SD
+	} else if width > 1920 {
+		quality = o.UHD
+	}
+	// The preset is only the basis: it doesn't scale anything down.
+	args := []string{"--preset", "H.265 NVENC 2160p 4K", "--encoder", o.Encoder, "--encoder-preset", o.Preset,
+		"--encoder-profile", o.Profile, "--quality", strconv.FormatFloat(quality, 'f', -1, 64)}
+	if o.Deinterlace {
+		args = append(args, "--comb-detect", "--decomb")
+	}
+	return append(args, o.ExtraArgs...)
 }
 
 // ErrSkipped means that the file should stay as it is.
@@ -168,12 +262,13 @@ func Encode(ctx context.Context, src, dst string, o EncodeOptions, progress func
 	if err != nil {
 		return err
 	}
+	width, _ := in.size()
 	for _, s := range in.Streams {
 		if s.Type == "video" && o.SkipHDR && (s.ColorTransfer == "smpte2084" || s.ColorTransfer == "arib-std-b67") {
 			return fmt.Errorf("%w: HDR", ErrSkipped)
 		}
 	}
-	args := append(slices.Clone(o.Args), "-i", src, "-o", dst, "-f", "av_mkv", "--markers",
+	args := append(o.args(width), "-i", src, "-o", dst, "-f", "av_mkv", "--markers",
 		"--all-audio", "--audio-lang-list", "any", "--aencoder", "copy",
 		"--audio-copy-mask", "aac,ac3,eac3,truehd,dts,dtshd,mp2,mp3,opus,vorbis,flac,alac", "--audio-fallback", "flac24",
 		"--all-subtitles", "--subtitle-lang-list", "any", "--subtitle-default=none", // else it is marked as forced

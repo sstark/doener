@@ -94,6 +94,9 @@ func Dest(c config.Library, j *job.Job, f job.File) (root, rel string, err error
 		return c.Music, rel + ".flac", err
 	case job.RoleMain, job.RoleVersion:
 		rel, err = render(c.Movie, movieName{Clean(id.Title), id.Year, id.TMDBID})
+		if item.Title != "" {
+			rel += " - " + Clean(item.Title) // Jellyfin offers these as versions
+		}
 		return c.Movies, rel + ext, err
 	case job.RoleEpisode:
 		se := fmt.Sprintf("S%02dE%02d", id.Season, item.Episodes[0])

@@ -29,7 +29,7 @@ doener answer          # answer what has piled up
 | ripping | MakeMKV (all titles) or cdparanoia, then the tray opens | staging |
 | ripped | being identified | staging |
 | needs-input | a question is open; the drive goes on with other discs | staging |
-| ready | encoding with HandBrake (optional), tagging, artwork | staging |
+| ready | encoding with HandBrake, tagging, artwork | staging |
 | prepared | finished; waits for `doener publish` if `auto_publish = false` | staging |
 | done | moved to the library | library |
 
@@ -52,8 +52,23 @@ Movies and shows, first match wins:
    asked five times with shuffled options, because it sounds sure even when it guesses
 5. you
 
+If a movie is there in several versions, such as the theatrical and the director's cut, all
+are ripped and doener asks which one to keep (or all, or `keep 0, 2=Director's Cut`). The
+others are deleted from staging once the movie is published.
+
+All audio and subtitle languages are kept. With audio in more than four languages
+(`max_audio`), doener asks which to keep; the answer also counts for further discs of the
+same show. It warns if a language on the disc didn't make it into the file.
+
 Audio CDs: MusicBrainz disc ID, CD-Text, GnuDB (only with an e-mail address), AcoustID
 (only with a key), then you. Hits other than by disc ID need matching track lengths.
+
+## Encoding
+
+MakeMKV's files have the full size of the disc. HandBrake shrinks the video (H.265 with
+NVENC by default) and packs it with the untouched audio, all subtitles and chapters into one
+MKV. DVDs are left as they are (`passthrough = ["dvd"]`). The result is only used if length and number of tracks are right; then the full-size
+file is deleted, or moved to `original_dir`. All settings are in the `[encode]` section.
 
 ## Keys
 
@@ -88,7 +103,14 @@ Each can be read from a file (`*_file` settings), which suits sops.
         };
         settings = {
             tmdb.language = "de-DE";
-            encode.enabled = true;
+            encode = {
+                # the defaults
+                encoder = "nvenc_h265_10bit";
+                encoder_preset = "slow";
+                quality_sd = 20;
+                quality_hd = 22;
+                quality_uhd = 25;
+            };
             library = {
                 movies = "/path/to/movies";
                 shows = "/path/to/shows";

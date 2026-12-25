@@ -27,7 +27,7 @@ buildGoModule {
             (lib.fileset.fileFilter (f: f.hasExt "go") ../.)
         ];
     };
-    vendorHash = "sha256-CFb3b3TqPa8BIdMqrLb8isd4fe4y333aXRvYdeZIhwY=";
+    vendorHash = "sha256-8+DGDO/IJClG085uLBzWyJRt9yQHfi6jSMvJaHY1I7Y=";
 
     nativeBuildInputs = [ makeWrapper ];
     nativeCheckInputs = [
@@ -35,7 +35,7 @@ buildGoModule {
         flac
     ];
     # The end-to-end tests need HandBrake and the other tools
-    checkFlags = [ "-skip=^Test(Movie|Show|LibraryUnavailable|ExistingMedia|ManualPublish|Encode|Music)$" ];
+    checkFlags = [ "-skip=^Test(Movie|Show|LibraryUnavailable|ExistingMedia|ManualPublish|Encode|Music|OneVersion|ManyLanguages)$" ];
 
     postInstall = ''
         wrapProgram $out/bin/doener --suffix PATH : ${

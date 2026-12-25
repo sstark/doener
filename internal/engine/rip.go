@@ -193,13 +193,23 @@ func collect(ctx context.Context, dir string, wanted []makemkv.Title) (files []j
 		if info.Seconds < 0.97*t.Seconds-5 {
 			warnings = append(warnings, fmt.Sprintf("title %d is incomplete: %.0f of %.0f seconds", t.ID, info.Seconds, t.Seconds))
 		}
+		// Depending on its settings, MakeMKV leaves out languages.
+		for kind, langs := range map[string][]string{"audio": t.Audio, "subtitle": t.Subtitles} {
+			have := info.Languages(kind)
+			for _, l := range langs {
+				if l = media.Language(l); l != "" && !have[l] {
+					have[l] = true // once is enough
+					warnings = append(warnings, fmt.Sprintf("title %d: %s language %s is missing; check the language settings of MakeMKV", t.ID, kind, l))
+				}
+			}
+		}
 		st, err := os.Stat(p)
 		if err != nil {
 			continue
 		}
 		found[t.ID] = true
 		files = append(files, job.File{Name: name, Title: t.ID, Seconds: info.Seconds, Size: st.Size(), Chapters: t.Chapters,
-			DiscBytes: t.Bytes, DiscSeconds: t.Seconds})
+			DiscBytes: t.Bytes, DiscSeconds: t.Seconds, Audio: info.Audio()})
 	}
 	for _, t := range wanted {
 		if !found[t.ID] {

@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"git.home/seb/doener/internal/config"
 	"git.home/seb/doener/internal/job"
 )
 
@@ -19,6 +20,14 @@ func Help(kind string) string {
 	switch kind {
 	case job.AskExists:
 		return park
+	case job.AskLanguages:
+		return `  all                       keep all languages
+  keep de, en               keep the audio in these languages
+` + park
+	case job.AskVersions:
+		return `  all                       keep all versions
+  keep 0, 2=Director's Cut  keep these titles, optionally with a name
+` + search + "  movie <title> (<year>)    it's another movie\n" + park
 	case job.AskSeason:
 		return "  season <n>                season number (0 = specials)\n" + search + park
 	case job.AskEpisodes:
@@ -107,6 +116,14 @@ func Parse(j *job.Job, text string) (job.Decision, error) {
 			return none, errors.New("write it as: tmdb movie|tv <id>")
 		}
 		return job.Decision{Type: t, TMDBID: n}, nil
+	case kind == job.AskLanguages && word == "keep":
+		l, err := parseLanguages(j, rest)
+		return job.Decision{Languages: l}, err
+	case (kind == job.AskVersions || kind == job.AskLanguages) && word == "all" && rest == "":
+		return j.Question.Choices[len(j.Question.Choices)-1].Decision, nil
+	case kind == job.AskVersions && word == "keep" && rest != "":
+		v, err := parseVersions(j, rest)
+		return job.Decision{Versions: v}, err
 	case word == "season" && (kind == job.AskSeason || kind == job.AskEpisodes):
 		n, err := strconv.Atoi(rest)
 		if err != nil || n < 0 {
@@ -185,8 +202,9 @@ func parseEpisodes(j *job.Job, text string) (map[int][]int, error) {
 	return out, nil
 }
 
-// Answer stores the user's answer. The job is then identified again.
-func Answer(s *job.Store, id, text string) (*job.Job, error) {
+// Answer stores the user's answer. The job then goes back to the queue, or it
+// has another question that follows from the answer.
+func Answer(s *job.Store, c config.Languages, id, text string) (*job.Job, error) {
 	return s.Update(id, func(j *job.Job) error {
 		switch j.State {
 		case job.NeedsInput, job.Parked:
@@ -198,16 +216,29 @@ func Answer(s *job.Store, id, text string) (*job.Job, error) {
 			return err
 		}
 		j.Decision.Merge(d)
-		j.State = job.Ripped
-		if d.Add && j.Identity != nil {
-			j.State = job.Prepared // this only comes up when publishing
-		}
-		j.Question, j.Error, j.Attempts, j.RetryAt = nil, "", 0, time.Time{}
-		if d.Park {
+		j.Error, j.Attempts, j.RetryAt = "", 0, time.Time{}
+		j.Logf("answer: %s", text)
+		if d.Park { // the question stays, to be answered another time
 			j.State = job.Parked
 			j.Decision.Park = false
+			return nil
 		}
-		j.Logf("answer: %s", text)
+		j.Question = nil
+		switch {
+		case d.Add && j.Identity != nil:
+			j.State = job.Prepared // this only comes up when publishing
+		case d.Versions != nil && j.Identity != nil:
+			keepVersions(j, d.Versions)
+			j.State = job.Ready
+			if q := askLanguages(j, j.Identity, c); q != nil {
+				j.State, j.Question = job.NeedsInput, q
+			}
+		case d.Languages != nil && j.Identity != nil:
+			j.Identity.Languages = d.Languages
+			j.State = job.Ready
+		default:
+			j.State, j.Identity = job.Ripped, nil
+		}
 		return nil
 	})
 }

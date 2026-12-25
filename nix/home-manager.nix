@@ -68,7 +68,7 @@ in
             example = {
                 staging_dir = "/data/ripping";
                 library.movies = "/mnt/video/movies";
-                encode.enabled = true;
+                encode.quality_hd = 21;
             };
             description = ''
                 Contents of config.toml. See `internal/config/example.toml` for

@@ -66,12 +66,23 @@ type File struct {
 	// As reported by MakeMKV for the title on the disc.
 	DiscBytes   int64   `json:"disc_bytes,omitempty"`
 	DiscSeconds float64 `json:"disc_seconds,omitempty"`
+	Audio       []Audio `json:"audio,omitempty"`
+	Trimmed     bool    `json:"trimmed,omitempty"` // unwanted languages were removed
 	Encoded     bool    `json:"encoded,omitempty"` // encoded, or tagged for music
 	// Dest is set before the file is moved and Moved afterwards, so that an
 	// interrupted move can be continued.
 	Dest  string `json:"dest,omitempty"`
 	Moved bool   `json:"moved,omitempty"`
 }
+
+// Audio is an audio track, or the sum of several.
+type Audio struct {
+	Language string `json:"language,omitempty"` // short code, "" = undefined
+	Bytes    int64  `json:"bytes,omitempty"`    // 0 = unknown
+}
+
+// AllLanguages as the only language means that none is removed.
+const AllLanguages = "all"
 
 // TOC is the table of contents of an audio CD, in absolute frames (LBA+150).
 type TOC struct {
@@ -103,10 +114,18 @@ type Decision struct {
 	Year      int    `json:"year,omitempty"`
 	Season    *int   `json:"season,omitempty"`
 	// Title number -> episodes. Empty list = extra, [-1] = leave out.
-	Episodes map[int][]int `json:"episodes,omitempty"`
-	Tracks   *CDText       `json:"tracks,omitempty"` // for a manual album
-	Park     bool          `json:"park,omitempty"`
-	Add      bool          `json:"add,omitempty"` // file it although something similar is there
+	Episodes  map[int][]int `json:"episodes,omitempty"`
+	Tracks    *CDText       `json:"tracks,omitempty"`    // for a manual album
+	Versions  []Version     `json:"versions,omitempty"`  // of a movie, to keep
+	Languages []string      `json:"languages,omitempty"` // of the audio, to keep
+	Park      bool          `json:"park,omitempty"`
+	Add       bool          `json:"add,omitempty"` // file it although something similar is there
+}
+
+// Version is one cut of a movie.
+type Version struct {
+	Title int    `json:"title"`
+	Name  string `json:"name,omitempty"` // e.g. Director's Cut
 }
 
 // LeaveOut marks a title that is not filed in the library.
@@ -120,6 +139,12 @@ func (d *Decision) Merge(n Decision) {
 	}
 	d.Park = n.Park
 	d.Add = d.Add || n.Add
+	if n.Versions != nil {
+		d.Versions = n.Versions
+	}
+	if n.Languages != nil {
+		d.Languages = n.Languages
+	}
 	if n.Season != nil {
 		d.Season, d.Episodes = n.Season, nil
 	}
@@ -139,6 +164,9 @@ type Identity struct {
 	Items  map[int]Item   `json:"items"` // by File.Title
 	Album  *AlbumIdentity `json:"album,omitempty"`
 	Source string         `json:"source"` // how we know
+
+	Original  string   `json:"original_language,omitempty"`
+	Languages []string `json:"languages,omitempty"` // audio to keep, empty = all
 }
 
 const (
@@ -146,7 +174,8 @@ const (
 	RoleVersion = "version"
 	RoleEpisode = "episode"
 	RoleExtra   = "extra"
-	RoleSkip    = "skip"
+	RoleSkip    = "skip" // stays in the staging area
+	RoleDrop    = "drop" // a version the user doesn't want: deleted in the end
 	RoleTrack   = "track"
 )
 
@@ -170,11 +199,13 @@ type AlbumIdentity struct {
 }
 
 const (
-	AskWork     = "work"
-	AskSeason   = "season"
-	AskEpisodes = "episodes"
-	AskRelease  = "release"
-	AskExists   = "exists"
+	AskWork      = "work"
+	AskSeason    = "season"
+	AskEpisodes  = "episodes"
+	AskRelease   = "release"
+	AskExists    = "exists"
+	AskVersions  = "versions"
+	AskLanguages = "languages"
 )
 
 type Question struct {

@@ -53,7 +53,7 @@ func (x *Identifier) video(ctx context.Context, j *job.Job) (*job.Identity, *job
 	if q != nil || err != nil {
 		return nil, q, err
 	}
-	id := &job.Identity{Type: "movie", TMDBID: work.ID, Title: work.Title, Year: work.Year, Disc: l.Disc, Source: source}
+	id := &job.Identity{Type: "movie", TMDBID: work.ID, Title: work.Title, Year: work.Year, Disc: l.Disc, Source: source, Original: work.Language}
 	if !work.TV {
 		id.Items = assignMovie(j.Files, work.Runtime)
 		return id, nil, nil
@@ -81,7 +81,7 @@ func (x *Identifier) discDB(ctx context.Context, j *job.Job) (*job.Identity, err
 	if d.TMDBID != 0 { // for the title in the user's language
 		w, err := x.TMDB.Get(ctx, d.TV, d.TMDBID)
 		if err == nil {
-			id.Title, id.Year = w.Title, w.Year
+			id.Title, id.Year, id.Original = w.Title, w.Year, w.Language
 		} else if !errors.Is(err, tmdb.ErrNoKey) && !errors.Is(err, httpx.ErrNotFound) {
 			return nil, err
 		}
@@ -97,7 +97,10 @@ func (x *Identifier) discDB(ctx context.Context, j *job.Job) (*job.Identity, err
 			seasons[m.Season] = true
 			id.Season, content = m.Season, true
 		case ok && !d.TV && m.Type == "MainMovie":
-			item = job.Item{Role: job.RoleMain}
+			item.Role = job.RoleMain
+			if Similarity(item.Title, d.Title) > 0.9 {
+				item.Title = "" // not the name of a version
+			}
 			if content {
 				item.Role = job.RoleVersion
 			}
@@ -157,7 +160,7 @@ func (x *Identifier) work(ctx context.Context, j *job.Job, l Label) (work tmdb.W
 		}
 	}
 	tv := looksLikeTV(j.Files, l)
-	cands, err := x.search(ctx, queries, d.Type, tv, mainSeconds(j.Files))
+	cands, err := x.search(ctx, queries, d.Type, tv, j.Files)
 	if errors.Is(err, tmdb.ErrNoKey) {
 		return work, "", ask(job.AskWork, "What is this disc? (There is no TMDB key configured, so I can't look it up.)"), nil
 	}
@@ -172,7 +175,7 @@ func (x *Identifier) work(ctx context.Context, j *job.Job, l Label) (work tmdb.W
 			if err != nil {
 				log.Printf("AI is not available: %v", err)
 			}
-			more, err := x.search(ctx, titles, d.Type, tv, mainSeconds(j.Files))
+			more, err := x.search(ctx, titles, d.Type, tv, j.Files)
 			if err != nil {
 				return work, "", nil, err
 			}
@@ -237,7 +240,7 @@ func sortCandidates(c []candidate) {
 	slices.SortStableFunc(c, func(a, b candidate) int { return cmp.Compare(b.score, a.score) })
 }
 
-func (x *Identifier) search(ctx context.Context, queries []string, only string, tvLikely bool, seconds float64) ([]candidate, error) {
+func (x *Identifier) search(ctx context.Context, queries []string, only string, tvLikely bool, files []job.File) ([]candidate, error) {
 	var out []candidate
 	for _, q := range queries {
 		for _, tv := range []bool{false, true} {
@@ -273,7 +276,14 @@ func (x *Identifier) search(ctx context.Context, queries []string, only string, 
 			return nil, err
 		}
 		c.Runtime = w.Runtime
-		c.score += runtimeBonus(seconds, w.Runtime)
+		// Any version may be the one TMDB knows.
+		bonus := math.Inf(-1)
+		for _, f := range files {
+			if f.Seconds >= sameWork*mainSeconds(files) {
+				bonus = max(bonus, runtimeBonus(f.Seconds, w.Runtime))
+			}
+		}
+		c.score += bonus
 	}
 	sortCandidates(out)
 	return out, nil
@@ -335,6 +345,10 @@ func looksLikeTV(files []job.File, l Label) bool {
 	return false
 }
 
+// sameWork is how long a title has to be, compared to the longest one, to
+// count as another version of the movie. Theatrical cuts can be much shorter.
+const sameWork = 0.7
+
 // assignMovie sorts the titles into main feature, other versions and extras.
 func assignMovie(files []job.File, minutes int) map[int]job.Item {
 	items := map[int]job.Item{}
@@ -342,7 +356,7 @@ func assignMovie(files []job.File, minutes int) map[int]job.Item {
 	bonusDisc := minutes > 0 && longest < 0.6*float64(minutes)*60
 	mainTitle, bestDiff := -1, math.Inf(1)
 	for _, f := range files {
-		if bonusDisc || f.Seconds < 0.8*longest {
+		if bonusDisc || f.Seconds < sameWork*longest {
 			items[f.Title] = job.Item{Role: job.RoleExtra}
 			continue
 		}

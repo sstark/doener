@@ -57,6 +57,13 @@ movie_name = "{{.Title}}{{if .Year}} ({{.Year}}){{end}}/{{.Title}}{{if .Year}} (
 episode_name = "{{.Show}}/Season {{printf \"%02d\" .Season}}/{{.Show}} {{.SE}}{{if .Title}} - {{.Title}}{{end}}"
 track_name = "{{.AlbumArtist}}/{{.Album}}/{{if gt .Discs 1}}{{.Disc}}-{{end}}{{printf \"%02d\" .Track}} - {{.Title}}"
 
+[languages]
+# All audio and subtitle languages are kept. Only if there is audio in more than
+# this many languages you are asked which to keep. 0 = never ask.
+max_audio = 4
+# What the first choice then offers, in addition to the original language.
+usual = ["de", "en"]
+
 [tmdb]
 # Free key from https://www.themoviedb.org/settings/api (v3 key or v4 token).
 # Better keep it in a file of its own. $TMDB_API_KEY takes precedence.
@@ -115,18 +122,32 @@ trust_disc_order = true
 thediscdb_url = "https://thediscdb.com/graphql"
 
 [encode]
-# Re-encode video with HandBrake before it goes to the library. All audio and
-# subtitle tracks are kept as they are, except PCM, which becomes FLAC.
-enabled = false
+# MakeMKV keeps the video at its full size. HandBrake makes it smaller and puts
+# it into a single MKV with all audio tracks, subtitles and chapters. Audio is
+# not converted, except PCM, which becomes FLAC. false = keep the full size.
+enabled = true
 command = "HandBrakeCLI"
-# Picture settings; the rest is added by doener. The preset only says that
-# nothing is scaled down. Without an NVIDIA card use e.g. "x265_10bit".
-args = [
-  "--preset", "H.265 NVENC 2160p 4K",
-  "--encoder", "nvenc_h265_10bit", "--encoder-preset", "slow", "--quality", "22",
-  "--comb-detect", "--decomb",
-]
-# Keep HDR titles as they are.
-skip_hdr = true
-# Where the untouched rips go. Empty = the original is deleted after encoding.
+# Disc types that are not encoded: MakeMKV's file is used as it is.
+# Possible are "dvd", "bluray" and "uhd".
+passthrough = ["dvd"]
+# See HandBrakeCLI --help. NVIDIA: nvenc_h265_10bit, nvenc_h265, nvenc_av1_10bit,
+# nvenc_h264. Without NVIDIA card: x265_10bit, svt_av1_10bit (much slower).
+encoder = "nvenc_h265_10bit"
+# NVENC: fastest, faster, fast, medium, slow, slower, slowest.
+encoder_preset = "slow"
+# e.g. main10; auto fits the encoder.
+encoder_profile = "auto"
+# Constant quality for DVD, Blu-ray and UHD. Lower is better and larger; two
+# steps are clearly visible in the size.
+quality_sd = 20
+quality_hd = 22
+quality_uhd = 25
+# Only frames that are really interlaced are changed.
+deinterlace = true
+# Any further HandBrake options, e.g. ["--crop-mode", "none"]
+extra_args = []
+# HDR10 survives encoding, Dolby Vision may not. true = don't encode HDR titles.
+skip_hdr = false
+# Where the untouched rips go. Empty = the full-size rip is deleted once the
+# encoded file is complete.
 original_dir = ""

@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strconv"
+	"strings"
 	"time"
 
 	"git.home/seb/doener/internal/config"
@@ -118,7 +119,7 @@ func (e *Engine) prepare(ctx context.Context, j *job.Job) error {
 		cover = e.cover(ctx, j)
 	}
 	for i, f := range j.Files {
-		if role := j.Identity.Items[f.Title].Role; role == job.RoleSkip || role == "" {
+		if role := j.Identity.Items[f.Title].Role; role == job.RoleSkip || role == job.RoleDrop || role == "" {
 			continue
 		}
 		if err := e.convert(ctx, j, i, cover); err != nil {
@@ -195,6 +196,13 @@ func (e *Engine) publish(ctx context.Context, j *job.Job) error {
 		}
 	}
 	e.publishArtwork(j, mediaDir)
+	for _, f := range j.Files {
+		if j.Identity.Items[f.Title].Role == job.RoleDrop {
+			if err := os.Remove(abs(j, f.Name)); err != nil && !errors.Is(err, os.ErrNotExist) {
+				log.Printf("%s: %v", j.ID, err)
+			}
+		}
+	}
 	os.Remove(j.Dir) // only succeeds if nothing is left
 	j = e.update(j.ID, func(j *job.Job) {
 		j.State, j.Error, j.Progress, j.Attempts, j.RetryAt = job.Done, "", "", 0, time.Time{}
@@ -269,16 +277,44 @@ func (e *Engine) convert(ctx context.Context, j *job.Job, i int, cover string) e
 		}
 		return nil
 	}
+	if l := j.Identity.Languages; len(l) > 0 && l[0] != job.AllLanguages && !f.Trimmed {
+		log.Printf("%s: title %d: keeping only audio in %s", j.ID, f.Title, strings.Join(l, ", "))
+		err := media.KeepAudio(ctx, src, tmp, l)
+		if err != nil && !errors.Is(err, media.ErrSkipped) {
+			os.Remove(tmp)
+			return fmt.Errorf("%w: %w", errEncode, err)
+		}
+		if err == nil {
+			if err := os.Rename(tmp, src); err != nil {
+				return err
+			}
+			if st, err := os.Stat(src); err == nil {
+				f.Size = st.Size()
+			}
+		}
+		f.Trimmed = true
+		e.setFile(j, i, f)
+	}
 	if !e.Config.Encode.Enabled {
 		return nil
+	}
+	if exists(src) {
+		kind, err := discKind(ctx, j, src)
+		if err != nil {
+			return err
+		}
+		if slices.Contains(e.Config.Encode.Passthrough, kind) {
+			return nil
+		}
 	}
 	// The original is only moved away once the encoded file is complete.
 	if exists(src) || !exists(tmp) {
 		start := time.Now()
 		log.Printf("%s: encoding title %d", j.ID, f.Title)
 		e.update(j.ID, func(j *job.Job) { j.Progress = fmt.Sprintf("encoding title %d", f.Title) })
-		err := media.Encode(ctx, src, tmp, media.EncodeOptions{Command: e.Config.Encode.Command,
-			Args: e.Config.Encode.Args, SkipHDR: e.Config.Encode.SkipHDR}, e.progress(j.ID, fmt.Sprintf("encoding title %d", f.Title)))
+		c := e.Config.Encode
+		err := media.Encode(ctx, src, tmp, media.EncodeOptions{Command: c.Command, Encoder: c.Encoder, Preset: c.Preset, Profile: c.Profile,
+			SD: c.QualitySD, HD: c.QualityHD, UHD: c.QualityUHD, Deinterlace: c.Deinterlace, ExtraArgs: c.ExtraArgs, SkipHDR: c.SkipHDR}, e.progress(j.ID, fmt.Sprintf("encoding title %d", f.Title)))
 		if errors.Is(err, media.ErrSkipped) {
 			log.Printf("%s: title %d: %v", j.ID, f.Title, err)
 			return nil
@@ -287,7 +323,10 @@ func (e *Engine) convert(ctx context.Context, j *job.Job, i int, cover string) e
 			os.Remove(tmp)
 			return fmt.Errorf("%w: %w", errEncode, err)
 		}
-		log.Printf("%s: encoded title %d in %v", j.ID, f.Title, time.Since(start).Round(time.Second))
+		if st, err := os.Stat(tmp); err == nil {
+			log.Printf("%s: encoded title %d in %v, %.1f GB instead of %.1f GB", j.ID, f.Title, time.Since(start).Round(time.Second),
+				float64(st.Size())/1e9, float64(f.Size)/1e9)
+		}
 		if dir := e.Config.Encode.OriginalDir; dir != "" {
 			if err := library.CheckRoot(dir); err != nil {
 				return err
@@ -306,6 +345,21 @@ func (e *Engine) convert(ctx context.Context, j *job.Job, i int, cover string) e
 	f.Encoded = true
 	e.setFile(j, i, f)
 	return nil
+}
+
+// discKind returns dvd, bluray or uhd, as in the passthrough setting.
+func discKind(ctx context.Context, j *job.Job, path string) (string, error) {
+	if strings.Contains(j.DiscType, "DVD") {
+		return "dvd", nil
+	}
+	info, err := media.Probe(ctx, path)
+	if err != nil {
+		return "", err
+	}
+	if info.Width() > 1920 {
+		return "uhd", nil
+	}
+	return "bluray", nil
 }
 
 // cover downloads the album cover. It is nice to have, so errors are ignored.
@@ -366,6 +420,11 @@ func Undo(s *job.Store, c config.Library, id string) (*job.Job, error) {
 	return s.Update(id, func(j *job.Job) error {
 		if j.State == job.Ripping || len(j.Files) == 0 {
 			return fmt.Errorf("job %s has no files (it is %s)", j.ID, j.State)
+		}
+		if j.Identity != nil { // unwanted versions are gone, if it was published
+			j.Files = slices.DeleteFunc(j.Files, func(f job.File) bool {
+				return j.Identity.Items[f.Title].Role == job.RoleDrop && !exists(abs(j, f.Name))
+			})
 		}
 		for i := range j.Files {
 			f := &j.Files[i]

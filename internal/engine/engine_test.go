@@ -68,6 +68,7 @@ func setup(t *testing.T) *fixture {
 		}
 	}
 	c.MinFreeGB = 0
+	c.Encode.Enabled = false
 	c.AI.Enabled = false
 	c.Identify.TheDiscDB = ""
 	c.Identify.TrustDiscOrder = false
@@ -151,6 +152,14 @@ func TestMovie(t *testing.T) {
 	f.disc("DUNE", 38, 40, 3) // same title twice: only the running time tells
 	f.rip()
 	j := f.work()
+	f.want(j, job.NeedsInput) // which of the two versions?
+	if j.Question.Kind != job.AskVersions || len(j.Question.Choices) != 3 {
+		t.Fatalf("%+v", j.Question)
+	}
+	if _, err := identify.Answer(f.e.Store, f.e.Config.Languages, j.ID, "all"); err != nil {
+		t.Fatal(err)
+	}
+	j = f.work()
 	f.want(j, job.Done)
 	f.exists("movies/Dune (1984)/Dune (1984).mkv", "movies/Dune (1984)/Dune (1984) - Version 2.mkv",
 		"movies/Dune (1984)/extras/DUNE - title 02.mkv", "movies/Dune (1984)/poster.jpg")
@@ -171,11 +180,48 @@ func TestMovie(t *testing.T) {
 	if left, _ := os.ReadDir(f.dir + "/movies"); len(left) > 0 {
 		t.Error("undo left", left)
 	}
-	if _, err := identify.Answer(f.e.Store, j.ID, "movie Something Else (1999)"); err != nil {
+	if _, err := identify.Answer(f.e.Store, f.e.Config.Languages, j.ID, "movie Something Else (1999)"); err != nil {
 		t.Fatal(err)
 	}
+	f.want(f.work(), job.NeedsInput)
+	for _, bad := range []string{"keep 2", "keep 0, 0", "keep x", "9"} { // 2 is an extra
+		if _, err := identify.Answer(f.e.Store, f.e.Config.Languages, j.ID, bad); err == nil {
+			t.Error("accepted", bad)
+		}
+	}
+	// Parked questions can still be answered.
+	for _, a := range []string{"park", "keep 0, 1=Director's Cut"} {
+		if _, err := identify.Answer(f.e.Store, f.e.Config.Languages, j.ID, a); err != nil {
+			t.Fatal(err)
+		}
+	}
 	f.want(f.work(), job.Done)
-	f.exists("movies/Something Else (1999)/Something Else (1999).mkv")
+	f.exists("movies/Something Else (1999)/Something Else (1999).mkv", "movies/Something Else (1999)/Something Else (1999) - Director's Cut.mkv")
+}
+
+func TestOneVersion(t *testing.T) {
+	f := setup(t)
+	f.disc("DUNE", 40, 52)
+	f.rip()
+	j := f.work()
+	f.want(j, job.NeedsInput)
+	if _, err := identify.Answer(f.e.Store, f.e.Config.Languages, j.ID, "2"); err != nil {
+		t.Fatal(err)
+	}
+	j = f.work()
+	f.want(j, job.Done)
+	if j.Files[0].Moved || !j.Files[1].Moved || exists(j.Dir) {
+		t.Errorf("%+v", j.Files)
+	}
+	f.exists("movies/Dune (1984)/Dune (1984).mkv")
+	if files, _ := filepath.Glob(f.dir + "/movies/Dune (1984)/*.mkv"); len(files) != 1 {
+		t.Error(files)
+	}
+	// Taking it back leaves only the version that was kept.
+	j, err := Undo(f.e.Store, f.e.Config.Library, j.ID)
+	if err != nil || len(j.Files) != 1 {
+		t.Error(j, err)
+	}
 }
 
 func TestShow(t *testing.T) {
@@ -184,7 +230,7 @@ func TestShow(t *testing.T) {
 	f.rip()
 	j := f.work()
 	f.want(j, job.NeedsInput) // the order is only a guess without AI
-	if _, err := identify.Answer(f.e.Store, j.ID, "1=2, 2=1"); err != nil {
+	if _, err := identify.Answer(f.e.Store, f.e.Config.Languages, j.ID, "1=2, 2=1"); err != nil {
 		t.Fatal(err)
 	}
 	j = f.work()
@@ -252,7 +298,7 @@ func TestExistingMedia(t *testing.T) {
 		t.Fatalf("library changed without being asked:\n%s\n%s", before, after)
 	}
 
-	if _, err := identify.Answer(f.e.Store, movie.ID, "2"); err != nil {
+	if _, err := identify.Answer(f.e.Store, f.e.Config.Languages, movie.ID, "2"); err != nil {
 		t.Fatal(err)
 	}
 	f.work()
@@ -283,11 +329,22 @@ func TestManualPublish(t *testing.T) {
 func TestEncode(t *testing.T) {
 	f := setup(t)
 	f.e.Config.Encode.Enabled = true
-	f.e.Config.Encode.Args = []string{"--encoder", "x265", "--encoder-preset", "ultrafast"}
+	f.e.Config.Encode.Encoder, f.e.Config.Encode.Preset = "x265", "ultrafast"
 	f.e.Config.Encode.OriginalDir = f.dir + "/originals"
 	if err := os.Mkdir(f.dir+"/originals", 0o755); err != nil {
 		t.Fatal(err)
 	}
+	f.disc("DUNE", 41)
+	f.rip()
+	f.want(f.work(), job.Done) // a DVD is passed through by default
+	if m, _ := filepath.Glob(f.dir + "/originals/*"); len(m) != 0 {
+		t.Error("DVD was encoded")
+	}
+	if _, err := Undo(f.e.Store, f.e.Config.Library, f.work().ID); err != nil {
+		t.Fatal(err)
+	}
+
+	f.e.Config.Encode.Passthrough = nil
 	f.disc("DUNE", 40)
 	f.rip()
 	f.want(f.work(), job.Done)
@@ -295,6 +352,9 @@ func TestEncode(t *testing.T) {
 	out, _ := exec.Command("ffprobe", "-v", "error", "-show_entries", "stream=codec_name", "-of", "csv=p=0", path).Output()
 	if strings.TrimSpace(string(out)) != "hevc" {
 		t.Errorf("codec %s", out)
+	}
+	if _, err := Undo(f.e.Store, f.e.Config.Library, f.work().ID); err != nil {
+		t.Fatal(err)
 	}
 	if m, _ := filepath.Glob(f.dir + "/originals/*/title_t00.mkv"); len(m) != 1 {
 		t.Error("original is gone")
@@ -327,11 +387,55 @@ func TestMusic(t *testing.T) {
 	if _, err := Undo(f.e.Store, f.e.Config.Library, j.ID); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := identify.Answer(f.e.Store, j.ID, "album Me / Mine (2001)"); err != nil {
+	if _, err := identify.Answer(f.e.Store, f.e.Config.Languages, j.ID, "album Me / Mine (2001)"); err != nil {
 		t.Fatal(err)
 	}
 	f.want(f.work(), job.Done)
 	if got := title("music/Me/Mine/02 - Track 2.flac"); got != "TITLE=Track 2" {
+		t.Error(got)
+	}
+}
+
+func TestManyLanguages(t *testing.T) {
+	f := setup(t)
+	f.disc("DUNE", 40)
+	// Put audio in five languages into the "disc".
+	script, _ := os.ReadFile(f.e.Config.MakeMKV.Command)
+	src := filepath.Dir(strings.Fields(strings.SplitAfter(string(script), "cp ")[1])[0])
+	args := []string{"-v", "error", "-y", "-i", src + "/title_t00.mkv", "-f", "lavfi", "-i", "sine=r=48000", "-t", "2400", "-map", "0"}
+	info := ""
+	for i, l := range []string{"eng", "ger", "fre", "jpn", "cze"} {
+		args = append(args, "-map", "1", fmt.Sprintf("-metadata:s:a:%d", i), "language="+l)
+		info += fmt.Sprintf("SINFO:0,%d,1,6202,\"Audio\"\nSINFO:0,%[1]d,3,0,\"%[2]s\"\n", i+1, l)
+	}
+	info += "SINFO:0,9,1,6202,\"Audio\"\nSINFO:0,9,3,0,\"swe\"\n" // which "MakeMKV" leaves out
+	out, err := exec.Command("ffmpeg", append(args, "-c:v", "copy", "-c:a", "ac3", "-b:a", "64k", src+"/new.mkv")...).CombinedOutput()
+	if err != nil {
+		t.Fatalf("%v: %s", err, out)
+	}
+	if err := os.Rename(src+"/new.mkv", src+"/title_t00.mkv"); err != nil {
+		t.Fatal(err)
+	}
+	old, _ := os.ReadFile(src + "/info")
+	if err := os.WriteFile(src+"/info", append(old, info...), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	f.rip()
+	j := f.work()
+	f.want(j, job.NeedsInput)
+	if j.Question.Kind != job.AskLanguages || len(j.Warnings) != 1 || !strings.Contains(j.Warnings[0], "language sv is missing") {
+		t.Fatalf("%+v %v", j.Question, j.Warnings)
+	}
+	if _, err := identify.Answer(f.e.Store, f.e.Config.Languages, j.ID, "keep it"); err == nil {
+		t.Error("accepted a language that isn't there")
+	}
+	if _, err := identify.Answer(f.e.Store, f.e.Config.Languages, j.ID, "keep de, fre"); err != nil {
+		t.Fatal(err)
+	}
+	f.want(f.work(), job.Done)
+	langs, _ := exec.Command("ffprobe", "-v", "error", "-select_streams", "a", "-show_entries", "stream_tags=language", "-of", "csv=p=0",
+		f.dir+"/movies/Dune (1984)/Dune (1984).mkv").Output()
+	if got := strings.Fields(string(langs)); strings.Join(got, " ") != "ger fre" {
 		t.Error(got)
 	}
 }

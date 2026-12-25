@@ -42,6 +42,7 @@ type Work struct {
 	Runtime  int    // minutes, movies only, 0 = unknown
 	Seasons  []int  // shows only
 	Poster   string // URL
+	Language string // original language, short code
 }
 
 type Episode struct {
@@ -61,6 +62,7 @@ type raw struct {
 	FirstAirDate  string `json:"first_air_date"`
 	Overview      string `json:"overview"`
 	Runtime       int    `json:"runtime"`
+	Language      string `json:"original_language"`
 	PosterPath    string `json:"poster_path"`
 	Seasons       []struct {
 		Number int `json:"season_number"`
@@ -69,7 +71,7 @@ type raw struct {
 
 func (r raw) work(tv bool) Work {
 	w := Work{ID: r.ID, TV: tv, Title: r.Title, Original: r.OriginalTitle, Overview: r.Overview,
-		Runtime: r.Runtime}
+		Runtime: r.Runtime, Language: r.Language}
 	if r.PosterPath != "" {
 		w.Poster = "https://image.tmdb.org/t/p/w342" + r.PosterPath
 	}

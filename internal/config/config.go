@@ -30,6 +30,7 @@ type Config struct {
 	MakeMKV     MakeMKV     `toml:"makemkv"`
 	CD          CD          `toml:"cd"`
 	Library     Library     `toml:"library"`
+	Languages   Languages   `toml:"languages"`
 	TMDB        TMDB        `toml:"tmdb"`
 	Fanart      Fanart      `toml:"fanart"`
 	MusicBrainz MusicBrainz `toml:"musicbrainz"`
@@ -62,6 +63,11 @@ type Library struct {
 	Track   string `toml:"track_name"`
 
 	AutoPublish bool `toml:"auto_publish"`
+}
+
+type Languages struct {
+	MaxAudio int      `toml:"max_audio"`
+	Usual    []string `toml:"usual"`
 }
 
 type TMDB struct {
@@ -118,7 +124,15 @@ type Identify struct {
 type Encode struct {
 	Enabled     bool     `toml:"enabled"`
 	Command     string   `toml:"command"`
-	Args        []string `toml:"args"`
+	Passthrough []string `toml:"passthrough"`
+	Encoder     string   `toml:"encoder"`
+	Preset      string   `toml:"encoder_preset"`
+	Profile     string   `toml:"encoder_profile"`
+	QualitySD   float64  `toml:"quality_sd"`
+	QualityHD   float64  `toml:"quality_hd"`
+	QualityUHD  float64  `toml:"quality_uhd"`
+	Deinterlace bool     `toml:"deinterlace"`
+	ExtraArgs   []string `toml:"extra_args"`
 	SkipHDR     bool     `toml:"skip_hdr"`
 	OriginalDir string   `toml:"original_dir"`
 }
@@ -165,6 +179,11 @@ func Load(path string, explicit bool) (*Config, error) {
 		&c.AcoustID.AppKeyFile, &c.AcoustID.UserKeyFile} {
 		if *p, err = expand(*p); err != nil {
 			return nil, err
+		}
+	}
+	for _, p := range c.Encode.Passthrough {
+		if p != "dvd" && p != "bluray" && p != "uhd" {
+			return nil, fmt.Errorf(`config: encode.passthrough: %q is not one of "dvd", "bluray", "uhd"`, p)
 		}
 	}
 	for _, work := range []string{c.StateDir, c.StagingDir, c.Encode.OriginalDir} {
