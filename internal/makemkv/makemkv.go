@@ -3,11 +3,13 @@ package makemkv
 
 import (
 	"bufio"
+	"cmp"
 	"context"
 	"crypto/sha1"
 	"errors"
 	"fmt"
 	"io"
+	"math"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -48,6 +50,8 @@ type Disc struct {
 	Name   string
 	Label  string
 	Titles []Title
+	// Sources maps devices to the only kind of name that Backup takes.
+	Sources map[string]string
 
 	track string // type of the current track, while parsing
 }
@@ -105,6 +109,13 @@ func (d *Disc) set(kind string, f []string) {
 		return n, f[i+2]
 	}
 	switch kind {
+	case "DRV": // index, ..., device
+		if len(f) > 6 && f[6] != "" {
+			if d.Sources == nil {
+				d.Sources = map[string]string{}
+			}
+			d.Sources[f[6]] = "disc:" + f[0]
+		}
 	case "CINFO":
 		switch id, v := attr(0); id {
 		case 1:
@@ -276,9 +287,19 @@ func (c *Client) Info(ctx context.Context, source string) (*Disc, error) {
 	return nil, problemError("no usable titles found", problems, err)
 }
 
-// Rip saves titles to dir; nil means all of them. progress gets 0..1.
+// Backup copies a whole Blu-ray, decrypted, to dir, which must not exist yet.
+// Info and Rip can then read it as file:dir.
+func (c *Client) Backup(ctx context.Context, source, dir string) ([]string, error) {
+	problems, err := c.run(ctx, func(string, []string) {}, "--decrypt", "backup", source, dir)
+	if err != nil {
+		return problems, problemError("backup", problems, err)
+	}
+	return problems, nil
+}
+
+// Rip saves titles to dir; nil means all of them.
 // An error does not mean that nothing was saved: check the directory.
-func (c *Client) Rip(ctx context.Context, source, dir string, titles []int, progress func(float64)) ([]string, error) {
+func (c *Client) Rip(ctx context.Context, source, dir string, titles []int) ([]string, error) {
 	targets := []string{"all"}
 	if titles != nil {
 		targets = nil
@@ -288,17 +309,8 @@ func (c *Client) Rip(ctx context.Context, source, dir string, titles []int, prog
 	}
 	var problems []string
 	var failed error
-	for i, target := range targets {
-		p, err := c.run(ctx, func(kind string, f []string) {
-			if kind != "PRGV" || len(f) < 3 {
-				return
-			}
-			total, _ := strconv.ParseFloat(f[1], 64)
-			maximum, _ := strconv.ParseFloat(f[2], 64)
-			if maximum > 0 {
-				progress((float64(i) + total/maximum) / float64(len(targets)))
-			}
-		}, "mkv", source, target, dir)
+	for _, target := range targets {
+		p, err := c.run(ctx, func(string, []string) {}, "mkv", source, target, dir)
 		problems = append(problems, p...)
 		if errors.Is(err, ErrLicense) || ctx.Err() != nil {
 			return problems, err
@@ -313,10 +325,15 @@ func (c *Client) Rip(ctx context.Context, source, dir string, titles []int, prog
 // Select returns the titles worth ripping, or nil for all. Copy-protected
 // discs repeat the movie as many playlists with shuffled segments; from each
 // such group only the first few are kept, the one marked by MakeMKV first.
+// Repeats are left out as well.
 func (d *Disc) Select(maxPermutations int) []int {
 	groups := map[string][]Title{}
 	var order []string
+	repeats := d.Repeats()
 	for _, t := range d.Titles {
+		if slices.Contains(repeats, t.ID) {
+			continue
+		}
 		key := segmentSet(t.Segments)
 		if key == "" || !strings.Contains(d.Type, "Blu-ray") {
 			// On DVDs segments are numbered per title and say nothing.
@@ -347,6 +364,92 @@ func (d *Disc) Select(maxPermutations int) []int {
 	return ids
 }
 
+// Repeats returns titles that have nothing of their own: files that are also
+// listed as a playlist, and those that merely play several other titles in a
+// row, such as "play all" for the extras. Long ones are never among the latter,
+// because a movie may be made of pieces that are also listed as titles.
+func (d *Disc) Repeats() (ids []int) {
+	if !strings.Contains(d.Type, "Blu-ray") {
+		return nil
+	}
+	longest := 0.0
+	for _, t := range d.Titles {
+		longest = max(longest, t.Seconds)
+	}
+	byLength := slices.SortedStableFunc(slices.Values(d.Titles), func(a, b Title) int { return cmp.Compare(b.Seconds, a.Seconds) })
+	for _, t := range d.Titles {
+		if strings.HasSuffix(t.Source, ".m2ts") && slices.ContainsFunc(d.Titles, func(o Title) bool {
+			return strings.Contains(o.Source, ".mpls") && o.Segments == t.Segments && math.Abs(o.Seconds-t.Seconds) <= 1
+		}) {
+			ids = append(ids, t.ID)
+			continue
+		}
+		left := map[int]bool{}
+		for _, s := range segments(t.Segments) {
+			left[s] = true
+		}
+		if len(left) < 2 || t.Seconds > 0.6*longest {
+			continue
+		}
+		for _, o := range byLength {
+			parts := segments(o.Segments)
+			if o.ID == t.ID || len(parts) == 0 || o.Seconds > 0.6*t.Seconds || slices.ContainsFunc(parts, func(s int) bool { return !left[s] }) {
+				continue
+			}
+			for _, s := range parts {
+				delete(left, s)
+			}
+		}
+		if len(left) == 0 {
+			ids = append(ids, t.ID)
+		}
+	}
+	return ids
+}
+
+// WithClips returns versions of the movie that merely have extras cut in, such
+// as the "maximum movie mode": what they have more than another title is also
+// there as a number of clips of their own.
+func (d *Disc) WithClips() (ids []int) {
+	for _, v := range d.Titles {
+		if v.Seconds < 60*60 || !strings.Contains(d.Type, "Blu-ray") {
+			continue
+		}
+		if slices.ContainsFunc(d.Titles, func(m Title) bool {
+			if m.Seconds >= 0.97*v.Seconds || m.Seconds < 0.5*v.Seconds {
+				return false
+			}
+			movie := segments(m.Segments)
+			more := map[int]bool{}
+			shared := 0
+			for _, s := range segments(v.Segments) {
+				if slices.Contains(movie, s) {
+					shared++
+				} else {
+					more[s] = true
+				}
+			}
+			clips, seconds := 0, 0.0
+			for _, c := range d.Titles {
+				parts := segments(c.Segments)
+				if len(parts) == 0 || !strings.Contains(c.Source, ".mpls") || c.Seconds > 0.15*m.Seconds ||
+					slices.ContainsFunc(parts, func(s int) bool { return !more[s] }) {
+					continue
+				}
+				for _, s := range parts {
+					delete(more, s)
+				}
+				clips++
+				seconds += c.Seconds
+			}
+			return shared*3 >= len(movie) && clips >= 3 && seconds >= 0.9*(v.Seconds-m.Seconds)
+		}) {
+			ids = append(ids, v.ID)
+		}
+	}
+	return ids
+}
+
 func marked(t Title) int {
 	if strings.Contains(t.Name+t.Comment, "FPL_MainFeature") {
 		return 1
@@ -357,26 +460,30 @@ func marked(t Title) int {
 // segmentSet normalizes "3,1-2" to the sorted set of segments. Titles made of
 // a single segment are never permutations.
 func segmentSet(s string) string {
-	var set []int
+	set := segments(s)
+	if len(set) < 2 {
+		return ""
+	}
+	slices.Sort(set)
+	return fmt.Sprint(set)
+}
+
+func segments(s string) (set []int) {
 	for part := range strings.SplitSeq(s, ",") {
 		lo, hi, isRange := strings.Cut(strings.TrimSpace(part), "-")
 		a, err := strconv.Atoi(lo)
 		if err != nil {
-			return ""
+			return nil
 		}
 		b := a
 		if isRange {
 			if b, err = strconv.Atoi(hi); err != nil || b < a || b-a > 10000 {
-				return ""
+				return nil
 			}
 		}
 		for ; a <= b; a++ {
 			set = append(set, a)
 		}
 	}
-	if len(set) < 2 {
-		return ""
-	}
-	slices.Sort(set)
-	return fmt.Sprint(set)
+	return set
 }

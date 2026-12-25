@@ -4,6 +4,8 @@ package drive
 import (
 	"context"
 	"fmt"
+	"io"
+	"os"
 	"os/exec"
 	"path/filepath"
 	"unsafe"
@@ -139,4 +141,18 @@ func Eject(ctx context.Context, dev string) error {
 		return nil
 	}
 	return fmt.Errorf("eject %s: %w: %s", dev, err, out)
+}
+
+// Size returns how much is on the disc in bytes, or 0 if that is unknown.
+func Size(dev string) int64 {
+	f, err := os.Open(dev)
+	if err != nil {
+		return 0
+	}
+	defer f.Close()
+	n, err := f.Seek(0, io.SeekEnd)
+	if err != nil {
+		return 0
+	}
+	return n
 }

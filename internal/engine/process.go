@@ -147,7 +147,7 @@ func (e *Engine) prepare(ctx context.Context, j *job.Job) error {
 		cover = e.cover(ctx, j)
 	}
 	for i, f := range j.Files {
-		if role := j.Identity.Items[f.Title].Role; role == job.RoleSkip || role == job.RoleDrop || role == "" {
+		if role := j.Identity.Items[f.Title].Role; role == job.RoleSkip || role == job.RoleDrop || role == "" || library.Unwanted(e.Config.Library, j, f) {
 			continue
 		}
 		if err := e.convert(ctx, j, i, cover); err != nil {
@@ -224,8 +224,13 @@ func (e *Engine) publish(ctx context.Context, j *job.Job) error {
 		}
 	}
 	e.publishArtwork(j, mediaDir)
+	var extras []int
 	for _, f := range j.Files {
-		if j.Identity.Items[f.Title].Role == job.RoleDrop {
+		unwanted := library.Unwanted(e.Config.Library, j, f)
+		if unwanted {
+			extras = append(extras, f.Title)
+		}
+		if unwanted || j.Identity.Items[f.Title].Role == job.RoleDrop {
 			if err := os.Remove(abs(j, f.Name)); err != nil && !errors.Is(err, os.ErrNotExist) {
 				log.Printf("%s: %v", j.ID, err)
 			}
@@ -234,6 +239,11 @@ func (e *Engine) publish(ctx context.Context, j *job.Job) error {
 	os.Remove(j.Dir) // only succeeds if nothing is left
 	j = e.update(j.ID, func(j *job.Job) {
 		j.State, j.Error, j.Progress, j.Attempts, j.RetryAt = job.Done, "", "", 0, time.Time{}
+		for _, t := range extras {
+			if !slices.Contains(j.LeftOut, t) {
+				j.LeftOut = append(j.LeftOut, t)
+			}
+		}
 		j.Logf("published %d of %d files", filed, len(j.Files))
 	})
 	missing := ""
@@ -459,9 +469,9 @@ func Undo(s *job.Store, c config.Library, id string) (*job.Job, error) {
 		if j.State == job.Ripping || len(j.Files) == 0 {
 			return fmt.Errorf("job %s has no files (it is %s)", j.ID, j.State)
 		}
-		if j.Identity != nil { // unwanted versions are gone, if it was published
+		if j.Identity != nil { // unwanted versions and extras are gone, if it was published
 			j.Files = slices.DeleteFunc(j.Files, func(f job.File) bool {
-				return j.Identity.Items[f.Title].Role == job.RoleDrop && !exists(abs(j, f.Name))
+				return (j.Identity.Items[f.Title].Role == job.RoleDrop || library.Unwanted(c, j, f)) && !exists(abs(j, f.Name))
 			})
 		}
 		for i := range j.Files {

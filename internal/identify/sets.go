@@ -146,7 +146,7 @@ func Missing(jobs []*job.Job, id *job.Identity) (missing []int) {
 // Answers for job.Decision.Part, other than the number of the part.
 const (
 	partWhole = 0
-	partBonus = -1
+	PartBonus = -1
 )
 
 // askPart asks if the longest title is much too short for the movie: then it
@@ -186,7 +186,7 @@ func (x *Identifier) askPart(j *job.Job, id *job.Identity) *job.Question {
 		id.Title, id.Year, id.Runtime, mainSeconds(j.Files)/60),
 		choice(fmt.Sprintf("Part %d of the movie", next), next),
 		choice(fmt.Sprintf("Part %d of the movie", other), other),
-		choice("Bonus material", partBonus),
+		choice("Bonus material", PartBonus),
 		choice("The whole movie", partWhole))
 }
 
@@ -201,7 +201,7 @@ func hasMain(id *job.Identity) bool {
 
 func applyPart(j *job.Job, id *job.Identity, part int) {
 	id.Part = max(part, 0)
-	if part == partBonus {
+	if part == PartBonus {
 		for t, item := range id.Items {
 			item.Role = job.RoleExtra
 			id.Items[t] = item

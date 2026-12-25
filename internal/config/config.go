@@ -47,6 +47,7 @@ type MakeMKV struct {
 	MinLength       int    `toml:"min_length"`
 	StallMinutes    int    `toml:"stall_minutes"`
 	MaxPermutations int    `toml:"max_permutations"`
+	CopyFirst       bool   `toml:"copy_first"`
 }
 
 type CD struct {
@@ -63,6 +64,7 @@ type Library struct {
 	Track   string `toml:"track_name"`
 
 	AutoPublish bool `toml:"auto_publish"`
+	MovieExtras bool `toml:"movie_extras"`
 }
 
 type Languages struct {

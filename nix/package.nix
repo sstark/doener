@@ -35,7 +35,7 @@ buildGoModule {
         flac
     ];
     # The end-to-end tests need HandBrake and the other tools
-    checkFlags = [ "-skip=^Test(Movie|Show|LibraryUnavailable|ExistingMedia|ManualPublish|Encode|Music|OneVersion|ManyLanguages|AlbumSet|TextSet|MovieParts)$" ];
+    checkFlags = [ "-skip=^Test(Movie|Show|LibraryUnavailable|ExistingMedia|ManualPublish|Encode|Music|OneVersion|ManyLanguages|AlbumSet|TextSet|MovieParts|CopyFirst|MovieExtras|WatchSize)$" ];
 
     postInstall = ''
         wrapProgram $out/bin/doener --suffix PATH : ${

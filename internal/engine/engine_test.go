@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"git.home/seb/doener/internal/config"
 	"git.home/seb/doener/internal/identify"
@@ -92,6 +93,7 @@ func setup(t *testing.T) *fixture {
 	}
 	c.MinFreeGB = 0
 	c.Encode.Enabled = false
+	c.Library.MovieExtras = true
 	c.AI.Enabled = false
 	c.Identify.TheDiscDB = ""
 	c.Identify.TrustDiscOrder = false
@@ -579,4 +581,137 @@ func TestMovieParts(t *testing.T) {
 	f.answer(j.ID, "part 2")
 	f.want(f.work(), job.Done)
 	f.exists("movies/Dune (1984)/Dune (1984) - part1.mkv", "movies/Dune (1984)/Dune (1984) - part2.mkv")
+}
+
+func TestCopyFirst(t *testing.T) {
+	f := setup(t)
+	f.disc("DUNE", 40, 38, 2)
+	// Turn it into a Blu-ray in a drive.
+	dev := f.dir + "/sr0"
+	if err := os.WriteFile(dev, make([]byte, 2000), 0o644); err != nil { // titles are 3 * 1000
+		t.Fatal(err)
+	}
+	old, _ := os.ReadFile(f.e.Config.MakeMKV.Command)
+	src := filepath.Dir(strings.Fields(strings.SplitAfter(string(old), "cp ")[1])[0])
+	info, _ := os.ReadFile(src + "/info")
+	info = []byte(strings.Replace(string(info), "DVD disc", "Blu-ray disc", 1) + "DRV:3,2,999,12,\"BD-RE\",\"DUNE\",\"" + dev + "\"\n")
+	if err := os.WriteFile(src+"/info", info, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	install := func(backup string) {
+		script := fmt.Sprintf(`#!/bin/sh
+echo "$*" >>%[1]s/calls
+case "$*" in
+*" info file:"*) grep -v ^DRV %[1]s/info;;
+*" info "*) cat %[1]s/info;;
+*" --decrypt backup disc:3 "*) for d; do :; done; %[2]s;;
+*" mkv "*) for d; do :; done; cp %[1]s/*.mkv "$d";;
+*) exit 1;;
+esac
+`, src, backup)
+		if err := os.WriteFile(f.e.Config.MakeMKV.Command, []byte(script), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for backup, want := range map[string]string{
+		`mkdir "$d" && echo x >"$d/x"`: "file:",
+		`mkdir "$d"; exit 1`:           "dev:",
+	} {
+		install(backup)
+		os.Remove(src + "/calls")
+		f.e.Force = true
+		if err := f.e.ripVideo(context.Background(), dev); err != nil {
+			t.Fatal(err)
+		}
+		calls, _ := os.ReadFile(src + "/calls")
+		if !strings.Contains(string(calls), "backup") || !strings.Contains(string(calls), " mkv "+want) {
+			t.Errorf("%s", calls)
+		}
+		jobs, _ := f.e.Store.List()
+		j := jobs[len(jobs)-1]
+		f.want(j, job.Ripped)
+		if len(j.Files) != 3 || exists(filepath.Join(j.Dir, copyDir)) {
+			t.Errorf("%+v", j.Files)
+		}
+	}
+	// Without any overlap there is nothing to gain.
+	if err := os.WriteFile(dev, make([]byte, 4000), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	os.Remove(src + "/calls")
+	if err := f.e.ripVideo(context.Background(), dev); err != nil {
+		t.Fatal(err)
+	}
+	if calls, _ := os.ReadFile(src + "/calls"); strings.Contains(string(calls), "backup") {
+		t.Errorf("%s", calls)
+	}
+}
+
+func TestWatchSize(t *testing.T) {
+	f := setup(t)
+	j := &job.Job{Kind: job.Video, State: job.Ripping}
+	if err := f.e.Store.Create(j, f.e.Config.StagingDir); err != nil {
+		t.Fatal(err)
+	}
+	// What is in the copy of the disc doesn't count.
+	if err := os.MkdirAll(filepath.Join(j.Dir, copyDir), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	write := func(name string, n int) {
+		if err := os.WriteFile(filepath.Join(j.Dir, name), make([]byte, n), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write(copyDir+"/x", 5e6)
+	write("a.mkv", 1e6)
+	stop := f.e.watchSize(j.ID, "ripping", j.Dir, 100e6)
+	time.Sleep(6 * time.Second)
+	write("b.mkv", 24e6)
+	time.Sleep(25 * time.Second)
+	stop()
+	if p := f.get(j.ID).Progress; !strings.HasPrefix(p, "ripping 25%, 1 MB/s, 1 min left") {
+		t.Error(p)
+	}
+}
+
+func TestMovieExtras(t *testing.T) {
+	f := setup(t)
+	f.e.Config.Library.MovieExtras = false
+	f.disc("DUNE", 75, 3, 4)   // Dune (2021)
+	install := func() string { // a makemkvcon that saves one title at a time
+		old, _ := os.ReadFile(f.e.Config.MakeMKV.Command)
+		src := filepath.Dir(strings.Fields(strings.SplitAfter(string(old), "cp ")[1])[0])
+		script := fmt.Sprintf(`#!/bin/sh
+case "$*" in
+*" info "*) cat %[1]s/info;;
+*" mkv dev:/dev/null "[0-9]*) echo "$6" >>%[1]s/calls; cp "%[1]s/title_t0$6.mkv" "$7";;
+*) exit 1;;
+esac
+`, src)
+		if err := os.WriteFile(f.e.Config.MakeMKV.Command, []byte(script), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		return src + "/calls"
+	}
+	calls := install()
+	f.rip()
+	j := f.work()
+	f.want(j, job.Done)
+	if got, _ := os.ReadFile(calls); string(got) != "0\n" || len(j.LeftOut) != 2 {
+		t.Errorf("%s %v", got, j.LeftOut)
+	}
+	f.rip() // nothing to do
+	if _, err := f.e.Store.Update(j.ID, func(j *job.Job) error { j.Extras = true; return nil }); err != nil {
+		t.Fatal(err)
+	}
+	f.rip()
+	f.want(f.work(), job.Done)
+	if got, _ := os.ReadFile(calls); string(got) != "0\n1\n2\n" {
+		t.Errorf("%s", got)
+	}
+	f.exists("movies/Dune (2021)/Dune (2021).mkv", "movies/Dune (2021)/extras/DUNE - title 01.mkv", "movies/Dune (2021)/extras/DUNE - title 02.mkv")
+	f.rip() // and that was all
+	if jobs, _ := f.e.Store.List(); len(jobs) != 2 {
+		t.Error(len(jobs))
+	}
 }

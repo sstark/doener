@@ -244,12 +244,11 @@ func (e *Engine) waitForSpace(ctx context.Context, dev string, need int64) bool 
 	need += int64(e.Config.MinFreeGB) << 30
 	told := false
 	for ctx.Err() == nil {
-		var st unix.Statfs_t
-		if err := unix.Statfs(e.Config.StagingDir, &st); err != nil {
+		free, err := e.free()
+		if err != nil {
 			log.Print(err)
 			return true
 		}
-		free := int64(st.Bavail) * st.Bsize
 		if free >= need {
 			return true
 		}
@@ -263,6 +262,13 @@ func (e *Engine) waitForSpace(ctx context.Context, dev string, need int64) bool 
 		}
 	}
 	return false
+}
+
+// free returns the free space in the staging area.
+func (e *Engine) free() (int64, error) {
+	var st unix.Statfs_t
+	err := unix.Statfs(e.Config.StagingDir, &st)
+	return int64(st.Bavail) * st.Bsize, err
 }
 
 // abandon marks an unfinished rip as failed and removes its incomplete files.

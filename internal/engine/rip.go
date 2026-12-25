@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io/fs"
 	"log"
 	"os"
 	"path/filepath"
@@ -16,6 +17,7 @@ import (
 
 	"git.home/seb/doener/internal/cdda"
 	"git.home/seb/doener/internal/drive"
+	"git.home/seb/doener/internal/identify"
 	"git.home/seb/doener/internal/job"
 	"git.home/seb/doener/internal/makemkv"
 	"git.home/seb/doener/internal/media"
@@ -97,10 +99,17 @@ func (e *Engine) ripVideo(ctx context.Context, dev string) error {
 		os.Remove(j.Dir)
 		return err
 	}
-	if e.duplicate(disc.Fingerprint()) {
+	movie := e.wantsExtras(disc) // the job that the disc was ripped for before
+	if movie == nil && e.duplicate(disc.Fingerprint()) {
 		return nil
 	}
 	selected := disc.Select(e.Config.MakeMKV.MaxPermutations)
+	var extras, mixed []int
+	if movie != nil {
+		selected = movie.LeftOut
+	} else if !e.Config.Library.MovieExtras {
+		selected, extras, mixed = withoutExtras(disc, selected)
+	}
 	var wanted []makemkv.Title
 	var size int64
 	for _, t := range disc.Titles {
@@ -109,21 +118,65 @@ func (e *Engine) ripVideo(ctx context.Context, dev string) error {
 			size += t.Bytes
 		}
 	}
+	// Is reading everything once faster than title by title?
+	discSize := drive.Size(dev)
+	backup := disc.Sources[dev]
+	if !e.Config.MakeMKV.CopyFirst || !strings.Contains(disc.Type, "Blu-ray") || discSize == 0 || size < discSize/10*11 && len(selected) <= 3 {
+		backup = ""
+	}
+	if free, err := e.free(); backup != "" && (err != nil || free < size+discSize+int64(e.Config.MinFreeGB)<<30) {
+		log.Printf("%s: not enough space to copy the disc first", dev)
+		backup = ""
+	}
 	if !e.waitForSpace(ctx, dev, size) {
 		return cmp.Or(ctx.Err(), errRemoved)
 	}
 
 	j := &job.Job{Kind: job.Video, State: job.Ripping, Drive: dev, Label: disc.Label, DiscName: disc.Name,
 		DiscType: disc.Type, Fingerprint: disc.Fingerprint()}
+	j.LeftOut = extras
 	j.Logf("%d titles, %.1f GB", len(wanted), float64(size)/1e9)
-	if n := len(disc.Titles) - len(wanted); n > 0 {
+	if len(extras) > 0 {
+		j.Logf("left out %d extras", len(extras))
+	}
+	for _, id := range mixed {
+		j.Warnings = append(j.Warnings, fmt.Sprintf("title %d was left out: it seems to be the movie with extras cut in", id))
+	}
+	if movie != nil {
+		bonus := identify.PartBonus
+		j.Extras = true
+		j.Decision = job.Decision{Type: "movie", TMDBID: movie.Identity.TMDBID, Part: &bonus, Languages: movie.Identity.Languages}
+		if j.Decision.TMDBID == 0 {
+			j.Decision.Title, j.Decision.Year = movie.Identity.Title, movie.Identity.Year
+		}
+	}
+	repeats := len(disc.Repeats())
+	if repeats > 0 {
+		j.Logf("left out %d titles that only repeat others", repeats)
+	}
+	if n := len(disc.Titles) - len(wanted) - repeats - len(extras) - len(mixed); n > 0 && movie == nil {
 		j.Warnings = append(j.Warnings, fmt.Sprintf("%d of %d titles were left out as look-alikes; check that the right version was ripped", n, len(disc.Titles)))
 	}
 	if err := e.Store.Create(j, e.Config.StagingDir); err != nil {
 		return err
 	}
 	log.Printf("%s: ripping %s, %d titles, %.1f GB", j.ID, j.Name(), len(wanted), float64(size)/1e9)
-	problems, err := e.MKV.Rip(ctx, source, j.Dir, selected, e.progress(j.ID, "ripping"))
+	var files []job.File
+	var warnings, problems []string
+	if backup != "" {
+		files, warnings, problems, err = e.ripCopy(ctx, j, backup, discSize, wanted, size)
+		if err != nil && ctx.Err() == nil && !errors.Is(err, makemkv.ErrLicense) {
+			log.Printf("%s: %v. Ripping the titles directly.", j.ID, err)
+			j = e.update(j.ID, func(j *job.Job) { j.Logf("%v; ripping directly", err) })
+			backup = ""
+		}
+	}
+	if backup == "" {
+		stop := e.watchSize(j.ID, "ripping", j.Dir, size)
+		problems, err = e.MKV.Rip(ctx, source, j.Dir, selected)
+		stop()
+		files, warnings = collect(ctx, j.Dir, wanted)
+	}
 	if ctx.Err() != nil {
 		e.abandon(j, "interrupted")
 		return ctx.Err()
@@ -131,11 +184,6 @@ func (e *Engine) ripVideo(ctx context.Context, dev string) error {
 	if errors.Is(err, makemkv.ErrLicense) {
 		e.abandon(j, err.Error())
 		return err
-	}
-	files, warnings := collect(ctx, j.Dir, wanted)
-	if ctx.Err() != nil {
-		e.abandon(j, "interrupted")
-		return ctx.Err()
 	}
 	if len(files) == 0 {
 		msg := "nothing could be ripped"
@@ -151,7 +199,165 @@ func (e *Engine) ripVideo(ctx context.Context, dev string) error {
 		warnings = append(warnings, problems...)
 	}
 	e.ripped(j.ID, files, warnings)
+	if movie != nil {
+		e.update(movie.ID, func(j *job.Job) { j.Extras, j.LeftOut = false, nil })
+	}
 	return nil
+}
+
+// wantsExtras returns the job of a movie whose extras the user asked for, if
+// this is its disc.
+func (e *Engine) wantsExtras(disc *makemkv.Disc) *job.Job {
+	jobs, err := e.Store.List()
+	if err != nil {
+		log.Print(err)
+	}
+	for _, j := range jobs {
+		if j.Fingerprint == disc.Fingerprint() && j.Extras && len(j.LeftOut) > 0 && j.Identity != nil && j.Identity.Type == "movie" {
+			return j
+		}
+	}
+	return nil
+}
+
+// withoutExtras reduces the selection to the movie, if the disc has one.
+func withoutExtras(disc *makemkv.Disc, selected []int) (left, extras, mixed []int) {
+	mixed = disc.WithClips()
+	j := &job.Job{Label: disc.Label, DiscName: disc.Name}
+	for _, t := range disc.Titles {
+		if (selected == nil || slices.Contains(selected, t.ID)) && !slices.Contains(mixed, t.ID) {
+			j.Files = append(j.Files, job.File{Title: t.ID, Seconds: t.Seconds})
+			left = append(left, t.ID)
+		}
+	}
+	if extras = identify.Extras(j); len(extras) == 0 {
+		return selected, nil, nil
+	}
+	return slices.DeleteFunc(left, func(t int) bool { return slices.Contains(extras, t) }), extras, mixed
+}
+
+const copyDir = "disc"
+
+// ripCopy copies the disc to the staging area and makes the titles from that.
+// After an error nothing is left of it.
+func (e *Engine) ripCopy(ctx context.Context, j *job.Job, source string, discSize int64, wanted []makemkv.Title, size int64) (files []job.File, warnings, problems []string, err error) {
+	dir := filepath.Join(j.Dir, copyDir)
+	defer func() {
+		if err := os.RemoveAll(dir); err != nil {
+			log.Print(err)
+		}
+		if err != nil {
+			for _, p := range videos(j.Dir) {
+				os.Remove(p)
+			}
+		}
+	}()
+	log.Printf("%s: titles share video, so the disc is copied first (%.1f GB)", j.ID, float64(discSize)/1e9)
+	stop := e.watchSize(j.ID, "reading disc", dir, discSize)
+	damage, err := e.MKV.Backup(ctx, source, dir)
+	stop()
+	if err != nil {
+		return nil, nil, nil, err
+	}
+	local, err := e.MKV.Info(ctx, "file:"+dir)
+	if err != nil {
+		return nil, nil, nil, fmt.Errorf("the copy of the disc: %w", err)
+	}
+	// The copy should have the same titles, but better make sure.
+	var ids []int
+	wanted = slices.Clone(wanted)
+	for i, w := range wanted {
+		k := slices.IndexFunc(local.Titles, func(t makemkv.Title) bool {
+			return !slices.Contains(ids, t.ID) && t.Seconds == w.Seconds && t.Segments == w.Segments && t.Chapters == w.Chapters
+		})
+		if k < 0 {
+			return nil, nil, nil, fmt.Errorf("the copy of the disc has no title %d", w.ID)
+		}
+		ids = append(ids, local.Titles[k].ID)
+		wanted[i].Output = local.Titles[k].Output
+	}
+	if len(ids) == len(local.Titles) {
+		ids = nil
+	}
+	stop = e.watchSize(j.ID, "saving titles", j.Dir, size)
+	problems, err = e.MKV.Rip(ctx, "file:"+dir, j.Dir, ids)
+	stop()
+	if ctx.Err() != nil || errors.Is(err, makemkv.ErrLicense) {
+		return nil, nil, problems, cmp.Or(ctx.Err(), err)
+	}
+	files, warnings = collect(ctx, j.Dir, wanted)
+	if len(files) == 0 {
+		return nil, nil, problems, errors.New("no titles could be made from the copy of the disc")
+	}
+	return files, append(warnings, damage...), problems, nil
+}
+
+func videos(dir string) []string {
+	paths, _ := filepath.Glob(filepath.Join(dir, "*.mkv"))
+	return paths
+}
+
+// watchSize reports how far dir has grown towards total. MakeMKV's own numbers
+// start over with every step, and repeat for steps that save nothing.
+func (e *Engine) watchSize(id, what, dir string, total int64) (stop func()) {
+	quit, done := make(chan struct{}), make(chan struct{})
+	go func() {
+		defer close(done)
+		type sample struct {
+			at   time.Time
+			size int64
+		}
+		var samples []sample // of the last minutes
+		logged := -10
+		for {
+			select {
+			case <-quit:
+				return
+			case <-time.After(5 * time.Second):
+			}
+			s := sample{time.Now(), dirSize(dir)}
+			if s.size == 0 || total <= 0 {
+				continue
+			}
+			samples = append(samples, s)
+			if len(samples) > 24 {
+				samples = samples[1:]
+			}
+			// Not everything on the disc is saved, so the total is a bit high.
+			pct := int(min(99, s.size*100/total))
+			text := fmt.Sprintf("%s %d%%", what, pct)
+			if t := s.at.Sub(samples[0].at).Seconds(); t > 0 && s.size > samples[0].size {
+				rate := float64(s.size-samples[0].size) / t
+				left := time.Duration(max(0, float64(total-s.size)) / rate * float64(time.Second))
+				if len(samples) > 5 { // the drive needs a moment to get going
+					text += fmt.Sprintf(", %.0f MB/s, %.0f min left", rate/1e6, left.Minutes())
+				}
+				if len(samples) > 5 && pct >= logged+10 {
+					logged = pct / 10 * 10
+					log.Printf("%s: %s", id, text)
+				}
+			}
+			e.update(id, func(j *job.Job) { j.Progress = text })
+		}
+	}()
+	return func() { close(quit); <-done }
+}
+
+// dirSize adds up the files in dir, without the copy of the disc.
+func dirSize(dir string) (size int64) {
+	_ = filepath.WalkDir(dir, func(path string, d fs.DirEntry, err error) error {
+		switch {
+		case err != nil:
+		case d.IsDir() && path != dir && d.Name() == copyDir:
+			return fs.SkipDir
+		case !d.IsDir():
+			if info, err := d.Info(); err == nil {
+				size += info.Size()
+			}
+		}
+		return nil
+	})
+	return size
 }
 
 // ripped hands a job over to the queue.
@@ -171,9 +377,8 @@ var titleNumber = regexp.MustCompile(`t(\d+)\.mkv$`)
 
 // collect matches the files with the titles and checks that they are complete.
 func collect(ctx context.Context, dir string, wanted []makemkv.Title) (files []job.File, warnings []string) {
-	paths, _ := filepath.Glob(filepath.Join(dir, "*.mkv"))
 	found := map[int]bool{}
-	for _, p := range paths {
+	for _, p := range videos(dir) {
 		name := filepath.Base(p)
 		i := slices.IndexFunc(wanted, func(t makemkv.Title) bool { return t.Output == name })
 		if m := titleNumber.FindStringSubmatch(name); i < 0 && m != nil {

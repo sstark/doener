@@ -34,6 +34,10 @@ stall_minutes = 30
 # Some Blu-rays carry hundreds of fake playlists that shuffle the same video
 # segments. Rip at most this many of such look-alikes.
 max_permutations = 3
+# Titles of a Blu-ray often share the same video, e.g. two cuts of a movie. If so,
+# copy the whole disc to staging first, decrypted, and make the titles from that,
+# so that the drive reads everything only once. Needs space for both.
+copy_first = true
 
 [cd]
 command = "cdparanoia"
@@ -45,6 +49,9 @@ track_minutes = 30
 # step, when finished files are moved there. Nothing that exists is changed.
 # With auto_publish = false even that waits for "doener publish".
 auto_publish = true
+# Making-ofs, trailers etc. of movies. false = don't even rip them; "doener extras"
+# gets them later for a single movie. A disc with nothing but extras is always kept.
+movie_extras = false
 # These directories must exist. doener never creates them itself, so that an
 # unmounted network share is noticed instead of filling up the local disk.
 movies = "~/doener/movies"

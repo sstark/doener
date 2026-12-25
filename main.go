@@ -40,7 +40,8 @@ Usage: doener [-config file] <command>
   show <job>             show everything about a job
   publish [job]          move finished jobs to the library, if auto_publish is off
   retry <job>            identify or file a job again
-  undo <job>             take a job back out of the library and ask what it is
+  extras <movie's job>   get the making-ofs etc. that were left out
+  undo <job>           take a job back out of the library and ask what it is
   clean <job>            delete what is left of a job in the staging area
   doctor                 check the setup
   config [init]          print the configuration file's path, or create it
@@ -130,7 +131,7 @@ func run() error {
 		return a.publish(args)
 	case "doctor":
 		return a.doctor(ctx)
-	case "show", "retry", "undo", "clean":
+	case "show", "retry", "extras", "undo", "clean":
 		if len(args) != 1 {
 			return fmt.Errorf("usage: doener %s <job>", cmd)
 		}
@@ -144,6 +145,8 @@ func run() error {
 			return nil
 		case "retry":
 			return a.retry(j)
+		case "extras":
+			return a.extras(j)
 		case "undo":
 			if j, err = engine.Undo(s, c.Library, j.ID); err != nil {
 				return err
@@ -457,6 +460,36 @@ func (a *app) retry(j *job.Job) error {
 		a.hint()
 	}
 	return err
+}
+
+// extras asks for the extras of a movie. Those that are still in the staging
+// area are then filed as well, the others come with the next visit of the disc.
+func (a *app) extras(j *job.Job) error {
+	j, err := a.store.Update(j.ID, func(j *job.Job) error {
+		switch {
+		case j.Kind != job.Video || j.State == job.Failed:
+			return errors.New("this is no movie")
+		case j.Identity == nil:
+			return fmt.Errorf("I don't know yet what it is, see: doener status")
+		case j.Identity.Type != "movie":
+			return errors.New("this is no movie; everything on the disc was ripped")
+		case j.State == job.Done && len(j.LeftOut) == 0:
+			return errors.New("there are no further extras")
+		}
+		j.Extras = true
+		j.Logf("the extras are wanted")
+		return nil
+	})
+	if err != nil {
+		return err
+	}
+	if j.State != job.Done {
+		fmt.Println("The extras that are already here will be kept.")
+	}
+	if n := len(j.LeftOut); n > 0 {
+		fmt.Printf("Insert %s again to get %d extras.\n", j.Name(), n)
+	}
+	return nil
 }
 
 func (a *app) clean(j *job.Job) error {

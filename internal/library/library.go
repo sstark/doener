@@ -109,6 +109,9 @@ func Dest(c config.Library, j *job.Job, f job.File) (root, rel string, err error
 		rel, err = render(c.Episode, episodeName{Clean(id.Title), id.Year, id.TMDBID, id.Season, se, optional(item.Title)})
 		return c.Shows, rel + ext, err
 	case job.RoleExtra:
+		if Unwanted(c, j, f) {
+			return "", "", nil
+		}
 		root = c.Movies
 		if id.Type == "tv" {
 			root = c.Shows
@@ -123,6 +126,19 @@ func Dest(c config.Library, j *job.Job, f job.File) (root, rel string, err error
 		return root, filepath.Join(filepath.Dir(rel), "extras", name), err
 	}
 	return "", "", nil
+}
+
+// Unwanted reports whether a file is an extra that the user doesn't care about.
+func Unwanted(c config.Library, j *job.Job, f job.File) bool {
+	if c.MovieExtras || j.Extras || j.Identity.Type != "movie" || j.Identity.Items[f.Title].Role != job.RoleExtra {
+		return false
+	}
+	for _, item := range j.Identity.Items {
+		if item.Role == job.RoleMain {
+			return true
+		}
+	}
+	return false // a bonus disc, put in on purpose
 }
 
 // CheckRoot makes sure that a library directory is there.

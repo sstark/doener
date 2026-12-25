@@ -65,6 +65,23 @@ Audio CDs: MusicBrainz disc ID, CD-Text, GnuDB (only with an e-mail address), Ac
 
 CDs are always stored as FLAC.
 
+## Extras
+
+Of movies, only the movie is ripped, without making-ofs and trailers. To get them for one
+movie, run `doener extras <job>` (see `doener status -all`) and insert the disc again: then
+only the extras are ripped, to `extras/` next to the movie. `movie_extras = true` always
+rips them. A version that is just the movie with extras cut in is left out as well.
+Discs with nothing but extras are kept, and so are the extras of shows.
+
+## Titles that share video
+
+A Blu-ray stores every scene once, but MakeMKV writes each title as a complete file. If the
+titles add up to more than the disc, e.g. because of two cuts of the movie, doener copies the
+decrypted disc to staging first and makes the titles from there, so that the drive reads
+everything only once (`copy_first`). That needs space for the disc and the titles; with less
+space, or if the copy fails, the titles are ripped directly. Titles that only repeat
+others, such as "play all" for the extras, are left out.
+
 ## Sets of several discs
 
 Put the discs in one by one, in any order. Each is filed on its own, nothing waits for the
