@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strconv"
+	"strings"
 
 	"git.home/seb/doener/internal/cdda"
 	"git.home/seb/doener/internal/httpx"
@@ -30,15 +31,17 @@ func (x *Identifier) music(ctx context.Context, j *job.Job) (*job.Identity, *job
 	d := j.Decision
 	switch {
 	case d.ReleaseID != "":
-		id, err := x.album(ctx, j, d.ReleaseID, "your answer")
+		id, q, err := x.album(ctx, j, d.ReleaseID, "your answer")
 		if errors.Is(err, httpx.ErrNotFound) {
 			return nil, ask(job.AskRelease, "MusicBrainz has no release "+d.ReleaseID+"."), nil
 		}
-		return id, nil, err
+		return id, q, err
 	case d.Tracks != nil:
-		return textAlbum(j, d.Tracks, "your answer"), nil, nil
+		id, q := x.textDisc(j, d.Tracks, "your answer")
+		return id, q, nil
 	case d.Title != "":
-		return textAlbum(j, &job.CDText{Artist: d.Artist, Title: d.Title, Year: d.Year}, "your answer"), nil, nil
+		id, q := x.textDisc(j, &job.CDText{Artist: d.Artist, Title: d.Title, Year: d.Year}, "your answer")
+		return id, q, nil
 	case d.Query != "":
 		found, err := x.MB.Search(ctx, d.Query, len(j.TOC.Offsets))
 		if err != nil {
@@ -51,12 +54,16 @@ func (x *Identifier) music(ctx context.Context, j *job.Job) (*job.Identity, *job
 	}
 
 	accept := func(r musicbrainz.Release, source string) (*job.Identity, *job.Question, error) {
-		id, err := x.album(ctx, j, r.ID, source)
-		return id, nil, err
+		return x.album(ctx, j, r.ID, source)
 	}
 	found, exact, err := x.MB.Lookup(ctx, j.TOC)
 	if err != nil {
 		return nil, nil, err
+	}
+	if r, err := x.sameSet(ctx, j, found); err != nil {
+		return nil, nil, err
+	} else if r != nil {
+		return accept(*r, "another disc of the set")
 	}
 	x.prefer(found)
 	if exact && len(found) > 0 {
@@ -77,12 +84,14 @@ func (x *Identifier) music(ctx context.Context, j *job.Job) (*job.Identity, *job
 		if t == nil || t.Title == "" {
 			return nil, nil
 		}
-		hits, err := x.MB.Search(ctx, t.Artist+" "+t.Title, len(j.TOC.Offsets))
+		plain := *t // MusicBrainz has no disc numbers in titles
+		plain.Title, _, _ = splitDisc(t.Title)
+		hits, err := x.MB.Search(ctx, t.Artist+" "+plain.Title, len(j.TOC.Offsets))
 		if err != nil {
 			return nil, err
 		}
 		x.prefer(hits)
-		fit := fitting(append(slices.Clone(found), hits...), t)
+		fit := fitting(append(slices.Clone(found), hits...), &plain)
 		candidates = append(candidates, hits...)
 		texts = append(texts, job.Choice{Label: fmt.Sprintf("%s - %s (just as %s says)", t.Artist, t.Title, source),
 			Decision: job.Decision{Type: "music", Tracks: t}})
@@ -123,7 +132,8 @@ func (x *Identifier) music(ctx context.Context, j *job.Job) (*job.Identity, *job
 		candidates = append(hits, candidates...)
 	}
 	if complete(j.CDText, j.Files) {
-		return textAlbum(j, j.CDText, "CD-Text"), nil, nil
+		id, q := x.textDisc(j, j.CDText, "CD-Text")
+		return id, q, nil
 	}
 
 	var unique []musicbrainz.Release
@@ -173,6 +183,9 @@ func fitting(releases []musicbrainz.Release, t *job.CDText) []musicbrainz.Releas
 // confirmed returns the first of the releases whose tracks are as long as
 // those on the disc.
 func (x *Identifier) confirmed(ctx context.Context, j *job.Job, releases []musicbrainz.Release) (*musicbrainz.Release, error) {
+	if r, err := x.sameSet(ctx, j, releases); r != nil || err != nil {
+		return r, err
+	}
 	for _, r := range releases[:min(len(releases), 5)] {
 		full, err := x.MB.Release(ctx, r.ID)
 		if err != nil {
@@ -237,8 +250,14 @@ func complete(t *job.CDText, files []job.File) bool {
 
 // textAlbum takes everything from CD-Text, GnuDB or the user.
 func textAlbum(j *job.Job, t *job.CDText, source string) *job.Identity {
-	id := &job.Identity{Type: "music", Title: t.Title, Year: t.Year, Source: source, Items: map[int]job.Item{},
-		Album: &job.AlbumIdentity{Artist: t.Artist, Disc: 1, Discs: 1, Tracks: len(j.Files)}}
+	title, disc, discs := splitDisc(t.Title)
+	disc = cmp.Or(j.Decision.Disc, disc, 1)
+	atLeast := discs < disc && disc > 1 || discs == 0 && title != t.Title
+	if atLeast {
+		discs = max(disc, 2)
+	}
+	id := &job.Identity{Type: "music", Title: title, Year: t.Year, Source: source, Items: map[int]job.Item{},
+		Album: &job.AlbumIdentity{Artist: t.Artist, Disc: disc, Discs: max(discs, 1), AtLeast: atLeast, Tracks: len(j.Files)}}
 	if t.Year > 0 {
 		id.Album.Date = strconv.Itoa(t.Year)
 	}
@@ -262,12 +281,15 @@ func releaseChoices(found []musicbrainz.Release) []job.Choice {
 	return out
 }
 
-func (x *Identifier) album(ctx context.Context, j *job.Job, releaseID, source string) (*job.Identity, error) {
+func (x *Identifier) album(ctx context.Context, j *job.Job, releaseID, source string) (*job.Identity, *job.Question, error) {
 	r, err := x.MB.Release(ctx, releaseID)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	m, _ := findMedium(r, j.TOC)
+	m, q := chooseMedium(j, r)
+	if q != nil {
+		return nil, q, nil
+	}
 	id := &job.Identity{Type: "music", Title: r.Title, Source: source, Items: map[int]job.Item{},
 		Album: &job.AlbumIdentity{Artist: r.Artist.String(), Date: r.Date, ReleaseID: r.ID, GroupID: r.Group.ID,
 			Disc: 1, Discs: max(1, len(r.Media)), Tracks: len(j.TOC.Offsets)}}
@@ -278,7 +300,12 @@ func (x *Identifier) album(ctx context.Context, j *job.Job, releaseID, source st
 		id.Year, _ = strconv.Atoi(date[:4])
 	}
 	if m != nil {
-		id.Album.Disc = m.Position
+		id.Album.Disc, id.Album.DiscTitle = m.Position, m.Title
+	}
+	for _, o := range r.Media { // a set may have a DVD as well
+		if len(r.Media) > 1 && (o.Format == "" || strings.Contains(o.Format, "CD")) {
+			id.Album.CDs = append(id.Album.CDs, o.Position)
+		}
 	}
 	for _, f := range j.Files {
 		item := job.Item{Role: job.RoleTrack, Title: fmt.Sprintf("Track %d", f.Title), Artist: id.Album.Artist}
@@ -292,7 +319,7 @@ func (x *Identifier) album(ctx context.Context, j *job.Job, releaseID, source st
 		}
 		id.Items[f.Title] = item
 	}
-	return id, nil
+	return id, nil, nil
 }
 
 // findMedium picks the disc of a release: by disc ID, else by track lengths.

@@ -209,6 +209,14 @@ func (a *app) status(all bool) error {
 		fmt.Fprintf(w, "%s\t%s\t%s\t%s\n", j.ID, j.State, j.Name(), note)
 	}
 	w.Flush()
+	listed := map[string]bool{}
+	for _, j := range jobs {
+		if missing := identify.Missing(jobs, j.Identity); len(missing) > 0 && !listed[j.Identity.Album.ReleaseID] {
+			listed[j.Identity.Album.ReleaseID] = true
+			fmt.Printf("incomplete: %s - %s, missing disc %s\n", j.Identity.Album.Artist, j.Identity.Title,
+				strings.Trim(strings.ReplaceAll(fmt.Sprint(missing), " ", ", "), "[]"))
+		}
+	}
 	fmt.Printf("%d jobs, %d done, %d waiting for an answer\n", len(jobs), done, open)
 	return nil
 }
@@ -436,7 +444,7 @@ func (a *app) retry(j *job.Job) error {
 			return errors.New("nothing was ripped; insert the disc again")
 		case j.State == job.Ripping || j.State == job.Done:
 			return fmt.Errorf("job %s is %s", j.ID, j.State)
-		case j.Identity != nil && (j.Question == nil || j.Question.Kind != job.AskVersions && j.Question.Kind != job.AskLanguages):
+		case j.Identity != nil && (j.Question == nil || j.Question.Kind == job.AskExists):
 			j.State = job.Ready
 		default:
 			j.State = job.Ripped

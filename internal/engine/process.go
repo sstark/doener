@@ -7,12 +7,14 @@ import (
 	"log"
 	"os"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strconv"
 	"strings"
 	"time"
 
 	"git.home/seb/doener/internal/config"
+	"git.home/seb/doener/internal/identify"
 	"git.home/seb/doener/internal/job"
 	"git.home/seb/doener/internal/library"
 	"git.home/seb/doener/internal/media"
@@ -89,12 +91,38 @@ func (e *Engine) identify(ctx context.Context, j *job.Job) error {
 		j.State = job.Ready
 		j.Logf("identified as %s (%s)", j.Name(), id.Source)
 	})
+	e.wake(id)
 	if q != nil {
 		e.notify("question", "%s: %s (doener answer %s)", j.Name(), firstLine(q.Text), j.ID)
 	} else {
 		log.Printf("%s: this is %s (%s)", j.ID, j.Name(), id.Source)
 	}
 	return nil
+}
+
+// wake lets other discs of the same set try again, so that one answer is
+// enough for all of them.
+func (e *Engine) wake(id *job.Identity) {
+	if id == nil || id.Album == nil || id.Album.ReleaseID == "" || id.Album.Discs < 2 {
+		return
+	}
+	jobs, err := e.Store.List()
+	if err != nil {
+		log.Print(err)
+	}
+	waiting := func(j *job.Job) bool {
+		return j.State == job.NeedsInput && j.Question != nil && j.Question.Kind == job.AskRelease && reflect.DeepEqual(j.Decision, job.Decision{}) &&
+			slices.ContainsFunc(j.Question.Choices, func(c job.Choice) bool { return c.Decision.ReleaseID == id.Album.ReleaseID })
+	}
+	for _, j := range jobs {
+		if waiting(j) {
+			e.update(j.ID, func(j *job.Job) {
+				if waiting(j) { // not answered in the meantime
+					j.State, j.Question = job.Ripped, nil
+				}
+			})
+		}
+	}
 }
 
 func firstLine(s string) string {
@@ -208,7 +236,13 @@ func (e *Engine) publish(ctx context.Context, j *job.Job) error {
 		j.State, j.Error, j.Progress, j.Attempts, j.RetryAt = job.Done, "", "", 0, time.Time{}
 		j.Logf("published %d of %d files", filed, len(j.Files))
 	})
-	e.notify("done", "%s is in the library", j.Name())
+	missing := ""
+	if jobs, err := e.Store.List(); err == nil {
+		for i, n := range identify.Missing(jobs, j.Identity) {
+			missing += map[bool]string{true: "; still missing: disc ", false: ", "}[i == 0] + strconv.Itoa(n)
+		}
+	}
+	e.notify("done", "%s is in the library%s", j.Name(), missing)
 	return nil
 }
 
@@ -393,11 +427,15 @@ func (e *Engine) cover(ctx context.Context, j *job.Job) string {
 
 func tags(id *job.Identity, track int) []media.Tag {
 	a, item := id.Album, id.Items[track]
+	discs := strconv.Itoa(a.Discs)
+	if a.AtLeast {
+		discs = ""
+	}
 	t := []media.Tag{
 		{Name: "TITLE", Value: item.Title}, {Name: "ARTIST", Value: item.Artist},
 		{Name: "ALBUM", Value: id.Title}, {Name: "ALBUMARTIST", Value: a.Artist}, {Name: "DATE", Value: a.Date},
 		{Name: "TRACKNUMBER", Value: strconv.Itoa(track)}, {Name: "TRACKTOTAL", Value: strconv.Itoa(a.Tracks)},
-		{Name: "DISCNUMBER", Value: strconv.Itoa(a.Disc)}, {Name: "DISCTOTAL", Value: strconv.Itoa(a.Discs)},
+		{Name: "DISCNUMBER", Value: strconv.Itoa(a.Disc)}, {Name: "DISCTOTAL", Value: discs}, {Name: "DISCSUBTITLE", Value: a.DiscTitle},
 		{Name: "MUSICBRAINZ_TRACKID", Value: item.MBID}, {Name: "MUSICBRAINZ_ALBUMID", Value: a.ReleaseID},
 		{Name: "MUSICBRAINZ_RELEASEGROUPID", Value: a.GroupID}, {Name: "MUSICBRAINZ_ALBUMARTISTID", Value: a.ArtistID},
 	}

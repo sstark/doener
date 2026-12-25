@@ -58,9 +58,9 @@ func askVersions(j *job.Job, id *job.Identity) *job.Question {
 }
 
 // keepVersions applies the answer to the identity.
-func keepVersions(j *job.Job, keep []job.Version) {
+func keepVersions(j *job.Job, id *job.Identity, keep []job.Version) {
 	kept := false
-	for _, f := range versionTitles(j, j.Identity) {
+	for _, f := range versionTitles(j, id) {
 		item := job.Item{Role: job.RoleDrop}
 		if i := slices.IndexFunc(keep, func(v job.Version) bool { return v.Title == f.Title }); i >= 0 {
 			item = job.Item{Role: job.RoleVersion, Title: keep[i].Name}
@@ -69,7 +69,7 @@ func keepVersions(j *job.Job, keep []job.Version) {
 			}
 			kept = true
 		}
-		j.Identity.Items[f.Title] = item
+		id.Items[f.Title] = item
 	}
 }
 

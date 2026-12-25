@@ -63,6 +63,23 @@ same show. It warns if a language on the disc didn't make it into the file.
 Audio CDs: MusicBrainz disc ID, CD-Text, GnuDB (only with an e-mail address), AcoustID
 (only with a key), then you. Hits other than by disc ID need matching track lengths.
 
+CDs are always stored as FLAC.
+
+## Sets of several discs
+
+Put the discs in one by one, in any order. Each is filed on its own, nothing waits for the
+rest of the set.
+
+- **Albums**: all discs go into one directory as `1-01 - Title.flac`, `2-01 - ...`, with disc
+  numbers in the tags. Further discs join the MusicBrainz release of the first one. If a disc
+  could belong to several albums, one answer settles the whole set. `doener status` lists
+  which CDs of a set are missing. Without MusicBrainz, the disc number is taken from titles
+  like "The Wall (Disc 1)", or doener asks.
+- **Shows**: episodes continue where the previous disc ended.
+- **Movies on two discs**: if the longest title is much too short, doener asks whether it is
+  a part of the movie or bonus material. Parts become `Title (Year) - part1.mkv` and
+  `- part2.mkv`, which Jellyfin plays as one movie. They are not joined.
+
 ## Encoding
 
 MakeMKV's files have the full size of the disc. HandBrake shrinks the video (H.265 with

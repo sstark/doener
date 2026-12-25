@@ -53,7 +53,7 @@ func (x *Identifier) video(ctx context.Context, j *job.Job) (*job.Identity, *job
 	if q != nil || err != nil {
 		return nil, q, err
 	}
-	id := &job.Identity{Type: "movie", TMDBID: work.ID, Title: work.Title, Year: work.Year, Disc: l.Disc, Source: source, Original: work.Language}
+	id := &job.Identity{Type: "movie", TMDBID: work.ID, Title: work.Title, Year: work.Year, Disc: l.Disc, Source: source, Original: work.Language, Runtime: work.Runtime}
 	if !work.TV {
 		id.Items = assignMovie(j.Files, work.Runtime)
 		return id, nil, nil
@@ -81,7 +81,7 @@ func (x *Identifier) discDB(ctx context.Context, j *job.Job) (*job.Identity, err
 	if d.TMDBID != 0 { // for the title in the user's language
 		w, err := x.TMDB.Get(ctx, d.TV, d.TMDBID)
 		if err == nil {
-			id.Title, id.Year, id.Original = w.Title, w.Year, w.Language
+			id.Title, id.Year, id.Original, id.Runtime = w.Title, w.Year, w.Language, w.Runtime
 		} else if !errors.Is(err, tmdb.ErrNoKey) && !errors.Is(err, httpx.ErrNotFound) {
 			return nil, err
 		}

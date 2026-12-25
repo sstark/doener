@@ -32,7 +32,7 @@ type Identifier struct {
 }
 
 // Identify returns an identity or a question; both if the work is known and
-// only the choice of versions or languages is open. Errors are temporary
+// only details such as versions or languages are open. Errors are temporary
 // problems such as a missing network connection.
 func (x *Identifier) Identify(ctx context.Context, j *job.Job) (*job.Identity, *job.Question, error) {
 	if j.Kind == job.Music {
@@ -41,6 +41,9 @@ func (x *Identifier) Identify(ctx context.Context, j *job.Job) (*job.Identity, *
 	id, q, err := x.video(ctx, j)
 	if q == nil && err == nil {
 		x.earlierLanguages(j, id)
+		if q = x.askPart(j, id); q != nil {
+			return id, q, nil
+		}
 		q = followUp(j, id, x.Config.Languages)
 	}
 	return id, q, err

@@ -116,6 +116,8 @@ type Decision struct {
 	// Title number -> episodes. Empty list = extra, [-1] = leave out.
 	Episodes  map[int][]int `json:"episodes,omitempty"`
 	Tracks    *CDText       `json:"tracks,omitempty"`    // for a manual album
+	Disc      int           `json:"disc,omitempty"`      // of an album
+	Part      *int          `json:"part,omitempty"`      // of a movie, 0 = whole, -1 = bonus disc
 	Versions  []Version     `json:"versions,omitempty"`  // of a movie, to keep
 	Languages []string      `json:"languages,omitempty"` // of the audio, to keep
 	Park      bool          `json:"park,omitempty"`
@@ -139,6 +141,9 @@ func (d *Decision) Merge(n Decision) {
 	}
 	d.Park = n.Park
 	d.Add = d.Add || n.Add
+	if n.Part != nil {
+		d.Part = n.Part
+	}
 	if n.Versions != nil {
 		d.Versions = n.Versions
 	}
@@ -165,6 +170,8 @@ type Identity struct {
 	Album  *AlbumIdentity `json:"album,omitempty"`
 	Source string         `json:"source"` // how we know
 
+	Runtime   int      `json:"runtime,omitempty"` // official, in minutes
+	Part      int      `json:"part,omitempty"`    // of a movie on several discs, 0 = whole
 	Original  string   `json:"original_language,omitempty"`
 	Languages []string `json:"languages,omitempty"` // audio to keep, empty = all
 }
@@ -195,6 +202,10 @@ type AlbumIdentity struct {
 	ArtistID  string `json:"artist_id,omitempty"`
 	Disc      int    `json:"disc"`
 	Discs     int    `json:"discs"`
+	// Discs is only the least there can be.
+	AtLeast   bool   `json:"at_least,omitempty"`
+	CDs       []int  `json:"cds,omitempty"` // which of the discs are CDs
+	DiscTitle string `json:"disc_title,omitempty"`
 	Tracks    int    `json:"tracks"`
 }
 
@@ -205,6 +216,8 @@ const (
 	AskRelease   = "release"
 	AskExists    = "exists"
 	AskVersions  = "versions"
+	AskPart      = "part"
+	AskDisc      = "disc"
 	AskLanguages = "languages"
 )
 
@@ -227,7 +240,17 @@ func (j *Job) Name() string {
 	case j.Identity != nil && j.Identity.Type == "tv":
 		return fmt.Sprintf("%s, season %d", j.Identity.Title, j.Identity.Season)
 	case j.Identity != nil && j.Identity.Album != nil:
-		return j.Identity.Album.Artist + " - " + j.Identity.Title
+		a := j.Identity.Album
+		name := a.Artist + " - " + j.Identity.Title
+		if a.Discs > 1 {
+			name += fmt.Sprintf(", disc %d", a.Disc)
+			if !a.AtLeast {
+				name += fmt.Sprintf(" of %d", a.Discs)
+			}
+		}
+		return name
+	case j.Identity != nil && j.Identity.Part != 0:
+		return fmt.Sprintf("%s (%d), part %d", j.Identity.Title, j.Identity.Year, j.Identity.Part)
 	case j.Identity != nil && j.Identity.Year != 0:
 		return fmt.Sprintf("%s (%d)", j.Identity.Title, j.Identity.Year)
 	case j.Identity != nil:

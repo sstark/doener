@@ -97,6 +97,9 @@ func Dest(c config.Library, j *job.Job, f job.File) (root, rel string, err error
 		if item.Title != "" {
 			rel += " - " + Clean(item.Title) // Jellyfin offers these as versions
 		}
+		if id.Part > 0 {
+			rel += fmt.Sprintf(" - part%d", id.Part) // Jellyfin plays these in a row
+		}
 		return c.Movies, rel + ext, err
 	case job.RoleEpisode:
 		se := fmt.Sprintf("S%02dE%02d", id.Season, item.Episodes[0])

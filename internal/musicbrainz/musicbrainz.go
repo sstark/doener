@@ -60,8 +60,10 @@ type Release struct {
 }
 
 type Medium struct {
-	Position   int `json:"position"`
-	TrackCount int `json:"track-count"`
+	Position   int    `json:"position"`
+	Title      string `json:"title"`
+	Format     string `json:"format"`
+	TrackCount int    `json:"track-count"`
 	Discs      []struct {
 		ID string `json:"id"`
 	} `json:"discs"`

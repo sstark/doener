@@ -38,6 +38,29 @@ func services(t *testing.T) *httptest.Server {
 	const release = `{"id":"r1","title":"Hunger's Teeth","date":"1994","country":"DE","artist-credit":[{"name":"5uu's","artist":{"id":"a1"}}],
 		"release-group":{"id":"g1","first-release-date":"1994-01-01"},"media":[{"position":1,"track-count":2,"tracks":[
 		{"position":1,"title":"Well... Not Chickenshit","recording":{"id":"x1"}},{"position":2,"title":"Mangate / Reprise","recording":{"id":"x2"}}]}]}`
+	// A double album in two editions. Its first disc was also sold alone.
+	album := func(id, title, country, group string, media ...string) string {
+		return fmt.Sprintf(`{"id":%q,"title":%q,"date":"1990","country":%q,"artist-credit":[{"name":"Duo","artist":{"id":"a2"}}],
+			"release-group":{"id":%q,"first-release-date":"1990"},"media":[%s]}`, id, title, country, group, strings.Join(media, ","))
+	}
+	medium := func(n int, disc string) string {
+		return fmt.Sprintf(`{"position":%d,"format":"CD","track-count":2,"discs":[{"id":%q}],"tracks":[
+			{"position":1,"title":"Song %[1]d.1","length":%[3]d,"recording":{"id":"y"}},{"position":2,"title":"Song %[1]d.2","length":%[4]d,"recording":{"id":"z"}}]}`, n, disc, 4667+(n-1)*15333, 6667+(n-1)*11333)
+	}
+	sets := map[string]string{
+		"single": album("single", "One", "DE", "gs", medium(1, "set1")),
+		"box":    album("box", "Double", "US", "gd", medium(1, "set1"), medium(2, "set2")),
+		"other":  album("other", "Double (Remastered)", "DE", "gd", medium(1, "x"), medium(2, "set2b")),
+	}
+	for id, body := range sets {
+		reply("/mb/release/"+id, body)
+	}
+	reply("/mb/discid/set1", `{"id":"set1","releases":[`+sets["single"]+","+sets["box"]+`]}`)
+	reply("/mb/discid/set2", `{"id":"set2","releases":[`+sets["single"]+","+sets["box"]+`]}`)
+	reply("/mb/discid/set2b", `{"id":"set2b","releases":[`+sets["other"]+`]}`)
+	reply("/mb/discid/none", `{"releases":[]}`)
+	reply("/mb/discid/none2", `{"releases":[]}`)
+	reply("/mb/release", `{"releases":[]}`)
 	mux.HandleFunc("/mb/discid/{id}", func(w http.ResponseWriter, r *http.Request) {
 		fmt.Fprintf(w, `{"id":%q,"releases":[%s]}`, r.PathValue("id"), release)
 	})
@@ -361,19 +384,48 @@ func TestEncode(t *testing.T) {
 	}
 }
 
-func TestMusic(t *testing.T) {
-	f := setup(t)
-	j := &job.Job{Kind: job.Music, State: job.Ripped, Label: "audio CD",
-		TOC:   &job.TOC{First: 1, Last: 2, Leadout: 1000, Offsets: []int{150, 500}, DiscID: "abc-"},
+// cd adds a ripped CD with two tracks.
+func (f *fixture) cd(discID string, text *job.CDText) *job.Job {
+	f.Helper()
+	j := &job.Job{Kind: job.Music, State: job.Ripped, Label: "audio CD", CDText: text,
+		TOC:   &job.TOC{First: 1, Last: 2, Leadout: 1000, Offsets: []int{150, 500}, DiscID: discID},
 		Files: []job.File{{Name: "track01.wav", Title: 1}, {Name: "track02.wav", Title: 2}}}
+	if strings.HasPrefix(discID, "set2") { // the second disc has other lengths
+		j.TOC.Offsets, j.TOC.Leadout = []int{150, 1650}, 3000
+	}
 	if err := f.e.Store.Create(j, f.e.Config.StagingDir); err != nil {
-		t.Fatal(err)
+		f.Fatal(err)
 	}
 	for _, x := range j.Files {
 		if out, err := exec.Command("ffmpeg", "-v", "error", "-f", "lavfi", "-i", "sine", "-t", "1", "-ar", "44100", "-ac", "2", abs(j, x.Name)).CombinedOutput(); err != nil {
-			t.Fatalf("%v: %s", err, out)
+			f.Fatalf("%v: %s", err, out)
 		}
 	}
+	return j
+}
+
+func (f *fixture) answer(id, text string) {
+	f.Helper()
+	if _, err := identify.Answer(f.e.Store, f.e.Config.Languages, id, text); err != nil {
+		f.Fatal(err)
+	}
+}
+
+func (f *fixture) get(id string) *job.Job {
+	f.Helper()
+	jobs, _ := f.e.Store.List()
+	for _, j := range jobs {
+		if j.ID == id {
+			return j
+		}
+	}
+	f.Fatal("no job", id)
+	return nil
+}
+
+func TestMusic(t *testing.T) {
+	f := setup(t)
+	j := f.cd("abc-", nil)
 	f.want(f.work(), job.Done)
 	path := "music/5uu's/Hunger's Teeth/02 - Mangate - Reprise.flac"
 	f.exists(path)
@@ -438,4 +490,93 @@ func TestManyLanguages(t *testing.T) {
 	if got := strings.Fields(string(langs)); strings.Join(got, " ") != "ger fre" {
 		t.Error(got)
 	}
+}
+
+func TestAlbumSet(t *testing.T) {
+	f := setup(t)
+	one, two := f.cd("set1", nil), f.cd("set2", nil)
+	f.work()
+	f.want(f.get(one.ID), job.NeedsInput)
+	f.want(f.get(two.ID), job.NeedsInput)
+	f.answer(one.ID, "mb 00000000-0000-0000-0000-000000000000")
+	f.work() // unknown to MusicBrainz, so it asks again
+	f.want(f.get(one.ID), job.NeedsInput)
+	if _, err := f.e.Store.Update(one.ID, func(j *job.Job) error {
+		j.State, j.Question, j.Decision = job.Ripped, nil, job.Decision{Type: "music", ReleaseID: "box"}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	f.work()
+	f.want(f.get(one.ID), job.Done)
+	f.want(f.get(two.ID), job.Done) // without another question
+	f.exists("music/Duo/Double/1-01 - Song 1.1.flac", "music/Duo/Double/2-02 - Song 2.2.flac")
+	out, _ := exec.Command("metaflac", "--show-tag=DISCNUMBER", "--show-tag=DISCTOTAL", f.dir+"/music/Duo/Double/2-02 - Song 2.2.flac").Output()
+	if string(out) != "DISCNUMBER=2\nDISCTOTAL=2\n" {
+		t.Errorf("%s", out)
+	}
+}
+
+func TestAlbumSetEditions(t *testing.T) {
+	f := setup(t)
+	one := f.cd("set1", &job.CDText{Artist: "Duo", Title: "Double"})
+	f.work()
+	f.want(f.get(one.ID), job.Done)
+	jobs, _ := f.e.Store.List()
+	if m := identify.Missing(jobs, f.get(one.ID).Identity); len(m) != 1 || m[0] != 2 {
+		t.Error(m)
+	}
+	two := f.cd("set2b", nil) // only known from another edition
+	f.work()
+	if a := f.get(two.ID).Identity.Album; a.ReleaseID != "box" || a.Disc != 2 {
+		t.Errorf("%+v", a)
+	}
+	f.exists("music/Duo/Double/2-01 - Song 2.1.flac")
+}
+
+func TestTextSet(t *testing.T) {
+	f := setup(t)
+	text := func(title string) *job.CDText {
+		return &job.CDText{Artist: "Me", Title: title, Titles: map[int]string{1: "A", 2: "B"}}
+	}
+	f.cd("none", text("Mine (Disc 1)"))
+	f.want(f.work(), job.Done)
+	two := f.cd("none2", text("Mine (Disc 1)")) // a misprint
+	f.want(f.work(), job.NeedsInput)
+	f.answer(two.ID, "disc 2")
+	f.want(f.work(), job.Done)
+	three := f.cd("none2", nil)
+	f.want(f.work(), job.NeedsInput)
+	f.answer(three.ID, "album Me / Mine (2001) disc 3/3")
+	f.want(f.work(), job.Done)
+	f.exists("music/Me/Mine/1-01 - A.flac", "music/Me/Mine/2-01 - A.flac", "music/Me/Mine/3-01 - Track 1.flac")
+}
+
+func TestMovieParts(t *testing.T) {
+	f := setup(t)
+	f.disc("DUNE_DISC_1", 20, 2) // of 40 minutes
+	f.rip()
+	j := f.work()
+	f.want(j, job.NeedsInput)
+	if j.Question.Kind == job.AskWork {
+		f.answer(j.ID, "tmdb movie 1")
+		j = f.work()
+		f.want(j, job.NeedsInput)
+	}
+	if j.Question.Kind != job.AskPart {
+		t.Fatalf("%+v", j.Question)
+	}
+	f.answer(j.ID, "ok")
+	f.want(f.work(), job.Done)
+	f.disc("DUNE_DISC_2", 21)
+	f.rip()
+	j = f.work()
+	if j.State == job.NeedsInput && j.Question.Kind == job.AskWork {
+		f.answer(j.ID, "tmdb movie 1")
+		j = f.work()
+	}
+	f.want(j, job.NeedsInput)
+	f.answer(j.ID, "part 2")
+	f.want(f.work(), job.Done)
+	f.exists("movies/Dune (1984)/Dune (1984) - part1.mkv", "movies/Dune (1984)/Dune (1984) - part2.mkv")
 }

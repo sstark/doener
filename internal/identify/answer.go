@@ -28,6 +28,11 @@ func Help(kind string) string {
 		return `  all                       keep all versions
   keep 0, 2=Director's Cut  keep these titles, optionally with a name
 ` + search + "  movie <title> (<year>)    it's another movie\n" + park
+	case job.AskPart:
+		return "  part <n>                  part of the movie\n" + search + "  movie <title> (<year>)    it's another movie\n" + park
+	case job.AskDisc:
+		return "  disc <n>                  number of the disc\n  search <artist album>     it's another album\n" +
+			"  album <artist> / <title> (<year>)   enter it by hand\n" + park
 	case job.AskSeason:
 		return "  season <n>                season number (0 = specials)\n" + search + park
 	case job.AskEpisodes:
@@ -37,7 +42,7 @@ func Help(kind string) string {
 	case job.AskRelease:
 		return "  search <artist album>     search MusicBrainz\n" +
 			"  mb <release-id or URL>    a certain MusicBrainz release\n" +
-			"  album <artist> / <title> (<year>)   enter it by hand\n" + park
+			"  album <artist> / <title> (<year>)   enter it by hand; add disc 1/2 to the title if there are several\n" + park
 	}
 	return search + `  movie <title> (<year>)    enter it by hand
   tv <title> (<year>)       enter it by hand
@@ -87,8 +92,12 @@ func Parse(j *job.Job, text string) (job.Decision, error) {
 	word, rest, _ := strings.Cut(text, " ")
 	rest = strings.TrimSpace(rest)
 	title, year := rest, 0
-	if m := withYear.FindStringSubmatch(rest); m != nil {
-		title = m[1]
+	suffix := ""
+	if name, _, _ := splitDisc(rest); j.Kind == job.Music && withYear.MatchString(name) {
+		title, suffix = name, rest[len(name):] // "The Wall (1979) disc 2"
+	}
+	if m := withYear.FindStringSubmatch(title); m != nil {
+		title = m[1] + suffix
 		year, _ = strconv.Atoi(m[2])
 	}
 	switch word = strings.ToLower(word); {
@@ -116,6 +125,25 @@ func Parse(j *job.Job, text string) (job.Decision, error) {
 			return none, errors.New("write it as: tmdb movie|tv <id>")
 		}
 		return job.Decision{Type: t, TMDBID: n}, nil
+	case kind == job.AskPart && word == "part", kind == job.AskDisc && word == "disc":
+		n, err := strconv.Atoi(rest)
+		if err != nil || n < 1 || n > 99 {
+			return none, fmt.Errorf("write it as: %s <n>", word)
+		}
+		if word == "part" {
+			return job.Decision{Part: &n}, nil
+		}
+		for _, c := range j.Question.Choices {
+			if c.Decision.Disc == n {
+				return c.Decision, nil
+			}
+		}
+		d := j.Question.Choices[0].Decision
+		if d.ReleaseID != "" {
+			return none, fmt.Errorf("the album has no disc %d", n)
+		}
+		d.Disc = n
+		return d, nil
 	case kind == job.AskLanguages && word == "keep":
 		l, err := parseLanguages(j, rest)
 		return job.Decision{Languages: l}, err
@@ -227,15 +255,11 @@ func Answer(s *job.Store, c config.Languages, id, text string) (*job.Job, error)
 		switch {
 		case d.Add && j.Identity != nil:
 			j.State = job.Prepared // this only comes up when publishing
-		case d.Versions != nil && j.Identity != nil:
-			keepVersions(j, d.Versions)
+		case (d.Part != nil || d.Versions != nil || d.Languages != nil) && j.Identity != nil:
 			j.State = job.Ready
-			if q := askLanguages(j, j.Identity, c); q != nil {
+			if q := followUp(j, j.Identity, c); q != nil {
 				j.State, j.Question = job.NeedsInput, q
 			}
-		case d.Languages != nil && j.Identity != nil:
-			j.Identity.Languages = d.Languages
-			j.State = job.Ready
 		default:
 			j.State, j.Identity = job.Ripped, nil
 		}

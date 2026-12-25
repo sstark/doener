@@ -12,13 +12,16 @@ import (
 	"git.home/seb/doener/internal/media"
 )
 
-// followUp asks what is left to decide once the work itself is known: which
+// followUp applies what the user said about the details and asks what is left to decide once the work itself is known: which
 // versions of a movie, and which languages if there are very many.
 func followUp(j *job.Job, id *job.Identity, c config.Languages) *job.Question {
-	if j.Decision.Versions == nil {
-		if q := askVersions(j, id); q != nil {
-			return q
-		}
+	if j.Decision.Part != nil && id.Type == "movie" {
+		applyPart(j, id, *j.Decision.Part)
+	}
+	if j.Decision.Versions != nil {
+		keepVersions(j, id, j.Decision.Versions)
+	} else if q := askVersions(j, id); q != nil {
+		return q
 	}
 	return askLanguages(j, id, c)
 }
