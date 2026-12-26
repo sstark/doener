@@ -182,3 +182,7 @@ makemkvcon and HandBrakeCLI come from the PATH; see the `package` option for nix
 `go test ./...` runs everything against a fake makemkvcon and fake web services; it needs
 ffmpeg, flac and HandBrakeCLI. `DOENER_LIVE=1` adds queries to the real services. After
 changing dependencies, update `vendorHash` in `nix/package.nix`.
+
+## License
+
+MIT, see [LICENSE](LICENSE).

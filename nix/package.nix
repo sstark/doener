@@ -69,6 +69,7 @@ buildGoModule {
 
     meta = {
         description = "Archives DVDs, Blu-rays and audio CDs, unattended";
+        license = lib.licenses.mit;
         mainProgram = "doener";
         platforms = lib.platforms.linux;
     };
