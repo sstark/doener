@@ -16,16 +16,21 @@ import (
 	"git.home/seb/doener/internal/httpx"
 )
 
+// projectKey identifies doener, not its user, and is not a secret.
+// https://fanart.tv/get-an-api-key/
+const projectKey = "37d680b7b1b7379abbf76cec6d47a0dd"
+
 type Client struct {
 	http     httpx.Client
 	url      string
-	key      string
+	key      string // personal, optional
 	language string
 }
 
-// New returns nil without a key: artwork is optional.
+// New returns nil without a URL: artwork is optional. The personal key only
+// makes new pictures available sooner.
 func New(url, key, language string) *Client {
-	if key == "" {
+	if url == "" {
 		return nil
 	}
 	short, _, _ := strings.Cut(language, "-")
@@ -64,7 +69,11 @@ func (c *Client) best(images []image, textless bool) string {
 }
 
 func (c *Client) get(ctx context.Context, path string, out any) error {
-	err := c.http.JSON(ctx, c.url+path+"?"+url.Values{"api_key": {c.key}}.Encode(), nil, out)
+	q := url.Values{"api_key": {projectKey}}
+	if c.key != "" {
+		q.Set("client_key", c.key)
+	}
+	err := c.http.JSON(ctx, c.url+path+"?"+q.Encode(), nil, out)
 	if errors.Is(err, httpx.ErrNotFound) {
 		return nil // no artwork
 	}

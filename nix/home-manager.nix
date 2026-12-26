@@ -41,7 +41,6 @@ let
         makemkv.key_file = cfg.secrets.makemkvKeyFile;
         tmdb.api_key_file = cfg.secrets.tmdbKeyFile;
         fanart.api_key_file = cfg.secrets.fanartKeyFile;
-        acoustid.app_key_file = cfg.secrets.acoustidAppKeyFile;
         acoustid.user_key_file = cfg.secrets.acoustidUserKeyFile;
     };
 
@@ -80,8 +79,7 @@ in
         secrets = {
             makemkvKeyFile = secret "MakeMKV registration key";
             tmdbKeyFile = secret "TMDB API key";
-            fanartKeyFile = secret "fanart.tv API key";
-            acoustidAppKeyFile = secret "AcoustID application key";
+            fanartKeyFile = secret "personal fanart.tv API key";
             acoustidUserKeyFile = secret "AcoustID user key";
         };
 

@@ -66,8 +66,8 @@ subtitles. Everything is kept if none of these is on the disc; if the original l
 known and there are more than four (`max_audio`), doener asks. The answer also counts for
 further discs of the same show. `only_usual = false` keeps all languages. It warns if a language on the disc didn't make it into the file.
 
-Audio CDs: MusicBrainz disc ID, CD-Text, GnuDB (only with an e-mail address), AcoustID
-(only with a key), then you. Hits other than by disc ID need matching track lengths.
+Audio CDs: MusicBrainz disc ID, CD-Text, GnuDB (only with your e-mail address), AcoustID
+(from 2027 on only with a key), then you. Hits other than by disc ID need matching track lengths.
 
 CDs are always stored as FLAC.
 
@@ -130,8 +130,8 @@ file is deleted, or moved to `original_dir`. All settings are in the `[encode]` 
 |---|---|---|
 | MakeMKV | ripping | or register it yourself |
 | TMDB | movies and shows | practically required |
-| fanart.tv | posters, backdrops, logos | optional |
-| AcoustID application + user key | CDs that MusicBrainz doesn't know | optional |
+| fanart.tv personal key | new posters, backdrops and logos sooner | optional |
+| AcoustID user key | CDs that MusicBrainz doesn't know | optional, needed from 2027 on |
 
 Each can be read from a file (`*_file` settings), which suits sops.
 

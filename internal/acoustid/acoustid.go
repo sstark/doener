@@ -11,11 +11,16 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"git.home/seb/doener/internal/httpx"
 )
+
+// appKey identifies doener, not its user, and is not a secret.
+// https://acoustid.org/my-applications
+const appKey = "sDXw14aeFd"
 
 type Client struct {
 	URL     string
-	AppKey  string
 	UserKey string // required from 2027 on
 }
 
@@ -41,8 +46,8 @@ func (c *Client) Lookup(ctx context.Context, path string) ([]string, error) {
 		return nil, err
 	}
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
-	req.Header.Set("User-Agent", "doener/0.1 (disc archiver)")
-	req.Header.Set("Acoustid-App-Key", c.AppKey)
+	req.Header.Set("User-Agent", httpx.UserAgent)
+	req.Header.Set("Acoustid-App-Key", appKey)
 	if c.UserKey != "" {
 		req.Header.Set("Acoustid-User-Key", c.UserKey)
 	}

@@ -55,12 +55,12 @@ func New(c *config.Config, s *job.Store) (*Engine, error) {
 		MB:   musicbrainz.New(c.MusicBrainz.URL, c.MusicBrainz.CoverArtURL),
 	}
 	x.GnuDB = gnudb.New(c.GnuDB.URL, c.GnuDB.Email)
-	appKey, userKey, err := c.AcoustID.Keys()
-	if err != nil {
-		return nil, err
-	}
-	if appKey != "" {
-		x.AcoustID = &acoustid.Client{URL: c.AcoustID.URL, AppKey: appKey, UserKey: userKey}
+	if c.AcoustID.URL != "" {
+		key, err := c.AcoustID.Key()
+		if err != nil {
+			return nil, err
+		}
+		x.AcoustID = &acoustid.Client{URL: c.AcoustID.URL, UserKey: key}
 	}
 	if c.Identify.TheDiscDB != "" {
 		x.Discs = &discdb.Client{URL: c.Identify.TheDiscDB}
@@ -104,7 +104,7 @@ func Tools(c *config.Config) []string {
 	if c.Encode.Enabled {
 		tools = append(tools, c.Encode.Command)
 	}
-	if app, _, _ := c.AcoustID.Keys(); app != "" {
+	if c.AcoustID.URL != "" {
 		tools = append(tools, "fpcalc")
 	}
 	return tools

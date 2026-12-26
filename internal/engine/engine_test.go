@@ -98,6 +98,7 @@ func setup(t *testing.T) *fixture {
 	c.AI.Enabled = false
 	c.Identify.TheDiscDB, c.Identify.Wikidata = "", ""
 	c.Identify.TrustDiscOrder = false
+	c.AcoustID.URL = ""
 	c.TMDB.APIKey, c.TMDB.URL = "k", srv.URL+"/tmdb"
 	c.Fanart.APIKey, c.Fanart.URL = "k", srv.URL+"/fanart"
 	c.MusicBrainz.URL, c.MusicBrainz.CoverArtURL = srv.URL+"/mb", srv.URL+"/caa"

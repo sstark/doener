@@ -15,6 +15,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"git.home/seb/doener/internal/httpx"
 )
 
 type Client struct{ URL string }
@@ -134,7 +136,7 @@ func (c *Client) queryOnce(ctx context.Context, where string) ([]item, error) {
 		return nil, err
 	}
 	req.Header.Set("Content-Type", "application/json")
-	req.Header.Set("User-Agent", "doener/0.1 (disc archiver)")
+	req.Header.Set("User-Agent", httpx.UserAgent)
 	resp, err := http.DefaultClient.Do(req)
 	if err != nil {
 		return nil, err

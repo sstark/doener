@@ -99,18 +99,12 @@ type GnuDB struct {
 }
 
 type AcoustID struct {
-	AppKeyFile  string `toml:"app_key_file"`
 	UserKeyFile string `toml:"user_key_file"`
 	URL         string `toml:"url"`
 }
 
-// Keys returns the application and the user key, or "" if there are none.
-func (a AcoustID) Keys() (app, user string, err error) {
-	if app, err = secret("ACOUSTID_APP_KEY", "", a.AppKeyFile); err == nil {
-		user, err = secret("ACOUSTID_USER_KEY", "", a.UserKeyFile)
-	}
-	return app, user, err
-}
+// Key returns the user key, or "" if there is none.
+func (a AcoustID) Key() (string, error) { return secret("ACOUSTID_USER_KEY", "", a.UserKeyFile) }
 
 type AI struct {
 	Enabled       bool    `toml:"enabled"`
@@ -184,7 +178,7 @@ func Load(path string, explicit bool) (*Config, error) {
 	}
 	for _, p := range []*string{&c.StateDir, &c.StagingDir, &c.Library.Movies, &c.Library.Shows,
 		&c.Library.Music, &c.Encode.OriginalDir, &c.TMDB.APIKeyFile, &c.Fanart.APIKeyFile, &c.MakeMKV.KeyFile,
-		&c.AcoustID.AppKeyFile, &c.AcoustID.UserKeyFile} {
+		&c.AcoustID.UserKeyFile} {
 		if *p, err = expand(*p); err != nil {
 			return nil, err
 		}
@@ -270,5 +264,5 @@ func ReadSecret(file string) (string, error) {
 // Key returns the TMDB key, or "" if there is none.
 func (t TMDB) Key() (string, error) { return secret("TMDB_API_KEY", t.APIKey, t.APIKeyFile) }
 
-// Key returns the fanart.tv key, or "" if there is none.
+// Key returns the personal fanart.tv key, or "" if there is none.
 func (f Fanart) Key() (string, error) { return secret("FANART_API_KEY", f.APIKey, f.APIKeyFile) }

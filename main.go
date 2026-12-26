@@ -463,9 +463,9 @@ func (a *app) doctor(ctx context.Context) error {
 	check("TMDB key", err)
 	key, err = a.config.Fanart.Key()
 	if err == nil && key == "" {
-		fmt.Println("- fanart.tv key: none, so there will be no artwork")
+		fmt.Println("- personal fanart.tv key: none, so new pictures are available later")
 	} else {
-		check("fanart.tv key", err)
+		check("personal fanart.tv key", err)
 	}
 	if f := a.config.MakeMKV.KeyFile; f != "" {
 		_, err := config.ReadSecret(f)

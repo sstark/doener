@@ -14,7 +14,9 @@ import (
 	"time"
 )
 
-const userAgent = "doener/0.1 (disc archiver)"
+// UserAgent tells the services whom to contact, as MusicBrainz and Wikimedia
+// demand.
+const UserAgent = "doener/0.1 (https://github.com/sstark/doener)"
 
 // ErrNotFound is a 404 from the service.
 var ErrNotFound = errors.New("not found")
@@ -67,7 +69,7 @@ func (c *Client) Get(ctx context.Context, url string, header http.Header) ([]byt
 		for k, v := range header {
 			req.Header[k] = v
 		}
-		req.Header.Set("User-Agent", userAgent)
+		req.Header.Set("User-Agent", UserAgent)
 		resp, err := c.HTTP.Do(req)
 		if err != nil {
 			var inner interface{ Unwrap() error }

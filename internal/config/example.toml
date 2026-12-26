@@ -91,8 +91,9 @@ url = "https://api.themoviedb.org/3"
 
 [fanart]
 # Posters, backdrops and logos from https://fanart.tv, saved next to the media.
-# Without a key there is no artwork (album covers come from MusicBrainz too).
-# $FANART_API_KEY takes precedence.
+# url = "" turns it off (album covers come from MusicBrainz too). With your
+# personal key (https://fanart.tv/get-an-api-key/), new pictures are available
+# sooner. $FANART_API_KEY takes precedence.
 api_key = ""
 api_key_file = ""
 url = "https://webservice.fanart.tv/v3"
@@ -110,10 +111,9 @@ email = ""
 url = "https://gnudb.gnudb.org/~cddb/cddb.cgi"
 
 [acoustid]
-# Recognizes CDs by their sound, if disc ID and CD-Text don't help. Needs a free
-# application key (https://acoustid.org/new-application), and from 2027 on the
-# user key of your account as well.
-app_key_file = ""
+# Recognizes CDs by their sound, if disc ID and CD-Text don't help. From 2027 on
+# it needs the free key of your account (https://acoustid.org/api-key).
+# url = "" turns it off.
 user_key_file = ""
 url = "https://api.acoustid.org/v2/lookup"
 
