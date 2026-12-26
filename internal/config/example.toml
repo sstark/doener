@@ -68,13 +68,17 @@ episode_name = "{{.Show}}/Season {{printf \"%02d\" .Season}}/{{.Show}} {{.SE}}{{
 track_name = "{{.AlbumArtist}}/{{.Album}}/{{if gt .Discs 1}}{{.Disc}}-{{end}}{{printf \"%02d\" .Track}} - {{.Title}}"
 
 [languages]
-# All audio and subtitle languages are kept. Only if there is audio in more than
-# this many languages you are asked which to keep. 0 = never ask.
-max_audio = 4
-# What the first choice then offers, in addition to the original language. If a
-# Blu-ray has the same video several times, a title that has fewer of these
-# languages than another one, and none that it lacks, is left out without asking.
+# The audio languages you want. The original language of the movie or show is
+# always one of them.
 usual = ["de", "en"]
+# Keep only these and remove other audio. Everything is kept if none of them is
+# on the disc, or if the original language isn't known. Subtitles are all kept.
+only_usual = true
+# If that doesn't settle it and there is audio in more than this many languages,
+# you are asked which to keep. 0 = never ask.
+max_audio = 4
+# If a Blu-ray has the same video several times, a title that has fewer of the
+# usual languages than another one, and none that it lacks, is always left out.
 
 [tmdb]
 # Free key from https://www.themoviedb.org/settings/api (v3 key or v4 token).

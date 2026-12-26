@@ -55,6 +55,7 @@ type Job struct {
 	Publish  bool      `json:"publish,omitempty"` // the user said so, if that is needed
 	Question *Question `json:"question,omitempty"`
 
+	AskAll   bool      `json:"ask_all,omitempty"` // the user doesn't want automatic choices
 	Started  bool      `json:"started,omitempty"` // encoding or tagging has begun
 	Progress string    `json:"progress,omitempty"`
 	Error    string    `json:"error,omitempty"`

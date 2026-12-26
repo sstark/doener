@@ -61,9 +61,10 @@ are ripped and doener asks which one to keep (or all, or `keep 0, 2=Director's C
 others are deleted from staging once the movie is published. `doener answer <job>` lets you
 change your mind about versions and languages until the encoding starts.
 
-All audio and subtitle languages are kept. With audio in more than four languages
-(`max_audio`), doener asks which to keep; the answer also counts for further discs of the
-same show. It warns if a language on the disc didn't make it into the file.
+Of the audio, German, English (`usual`) and the original language are kept, and all
+subtitles. Everything is kept if none of these is on the disc; if the original language isn't
+known and there are more than four (`max_audio`), doener asks. The answer also counts for
+further discs of the same show. `only_usual = false` keeps all languages. It warns if a language on the disc didn't make it into the file.
 
 Audio CDs: MusicBrainz disc ID, CD-Text, GnuDB (only with an e-mail address), AcoustID
 (only with a key), then you. Hits other than by disc ID need matching track lengths.

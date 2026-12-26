@@ -47,7 +47,7 @@ func (x *Identifier) Identify(ctx context.Context, j *job.Job) (*job.Identity, *
 		if q = x.askPart(j, id); q != nil {
 			return id, q, nil
 		}
-		q = followUp(j, id, x.Config.Languages, true)
+		q = followUp(j, id, x.Config.Languages)
 	}
 	return id, q, err
 }

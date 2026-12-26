@@ -132,6 +132,9 @@ func (e *Engine) identify(ctx context.Context, j *job.Job) error {
 	j = e.update(j.ID, func(j *job.Job) {
 		j.Identity, j.Question = id, q
 		if id != nil {
+			if l := id.Languages; len(l) > 0 && l[0] != job.AllLanguages && j.Decision.Languages == nil {
+				j.Logf("keeping only audio in %s", strings.Join(l, ", "))
+			}
 			for t, item := range id.Items {
 				if item.Why != "" {
 					j.Logf("title %d is left out: %s", t, item.Why)
@@ -574,7 +577,7 @@ func Undo(s *job.Store, c config.Library, id string) (*job.Job, error) {
 		}
 		j.Question = &job.Question{Kind: kind, Text: text, Asked: time.Now()}
 		j.State, j.Identity, j.Decision, j.Error, j.Publish = job.NeedsInput, nil, job.Decision{}, "", false
-		j.Started = false
+		j.Started, j.AskAll = false, false
 		j.Logf("taken back from the library")
 		return nil
 	})

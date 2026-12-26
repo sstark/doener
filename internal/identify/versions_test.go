@@ -26,7 +26,7 @@ func variants(a, b string) (*job.Job, *job.Identity) {
 func TestVariants(t *testing.T) {
 	c := config.Languages{MaxAudio: 4, Usual: []string{"de", "en"}}
 	j, id := variants("en en ja", "en en de de es")
-	if q := followUp(j, id, c, true); q != nil || id.Items[1].Role != job.RoleDrop || id.Items[1].Why == "" || id.Items[2].Role != job.RoleMain {
+	if q := followUp(j, id, c); q != nil || id.Items[1].Role != job.RoleDrop || id.Items[1].Why == "" || id.Items[2].Role != job.RoleMain {
 		t.Errorf("%+v %+v", q, id.Items)
 	}
 	// It can still be asked.
@@ -39,14 +39,14 @@ func TestVariants(t *testing.T) {
 	for _, langs := range [][3]string{{"en", "en", "en"}, {"en ja", "de", "en"}, {"ja", "de", "ja"}, {"fr", "es", "en"}} {
 		j, id := variants(langs[0], langs[1])
 		id.Original = langs[2]
-		if q := followUp(j, id, c, true); q == nil || len(q.Choices) != 3 {
+		if q := followUp(j, id, c); q == nil || len(q.Choices) != 3 {
 			t.Error(langs, q)
 		}
 	}
 	// On DVDs segments say nothing.
 	j, id = variants("en", "en de")
 	j.DiscType = "DVD disc"
-	if q := followUp(j, id, c, true); q == nil {
+	if q := followUp(j, id, c); q == nil {
 		t.Error("chose by itself on a DVD")
 	}
 }
@@ -70,5 +70,40 @@ func TestMovieItems(t *testing.T) {
 	items := movieItems(j, &discdb.Disc{Title: "Interstellar", Matches: map[int]discdb.Match{1: {Type: "MainMovie", Name: "Interstellar"}}})
 	if items[1].Role != job.RoleVersion || items[2].Role != job.RoleMain || items[2].Title != "" || items[3].Role != job.RoleSkip {
 		t.Errorf("%+v", items)
+	}
+}
+
+func TestUsualLanguages(t *testing.T) {
+	c := config.Languages{MaxAudio: 4, Usual: []string{"de", "en"}, OnlyUsual: true}
+	for _, x := range []struct{ audio, original, want string }{
+		{"en de fr it", "en", "de en"},
+		{"en de fr ja", "ja", "de en ja"},
+		{"en de", "en", ""},  // nothing to remove
+		{"fr it", "ja", ""},  // none of them
+		{"en de fr", "", ""}, // fr may be the original
+		{"de zh fr", "cn", "de en yue zh"},
+		{"en de fr it es", "", "?"},
+	} {
+		j, id := variants(x.audio, "")
+		j.Files = j.Files[:1]
+		id.Items, id.Original = assignMovie(j.Files, 169), x.original
+		got := ""
+		if q := followUp(j, id, c); q != nil {
+			got = "?"
+		} else {
+			got = strings.Join(id.Languages, " ")
+		}
+		if got != x.want {
+			t.Errorf("%+v: %s", x, got)
+		}
+	}
+	// The user can still choose others.
+	j, id := variants("en de fr", "")
+	j.Files = j.Files[:1]
+	id.Items = assignMovie(j.Files, 169)
+	followUp(j, id, c)
+	j.Identity, j.State = id, job.Ready
+	if err := Reopen(j, c); err != nil || j.Question.Kind != job.AskLanguages || len(j.Question.Choices) != 2 {
+		t.Errorf("%+v %v", j.Question, err)
 	}
 }

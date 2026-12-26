@@ -69,8 +69,9 @@ type Library struct {
 }
 
 type Languages struct {
-	MaxAudio int      `toml:"max_audio"`
-	Usual    []string `toml:"usual"`
+	OnlyUsual bool     `toml:"only_usual"`
+	MaxAudio  int      `toml:"max_audio"`
+	Usual     []string `toml:"usual"`
 }
 
 type TMDB struct {

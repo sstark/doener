@@ -59,7 +59,7 @@ func languageNames(codes []string) string {
 func dropVariants(j *job.Job, id *job.Identity, c config.Languages) {
 	useful := func(f job.File) (out []string) {
 		for _, l := range audioLanguages(f) {
-			if slices.Contains(c.Usual, l) || l == id.Original {
+			if slices.Contains(wantedLanguages(id, c), l) {
 				out = append(out, l)
 			}
 		}
@@ -208,6 +208,7 @@ func Reopen(j *job.Job, c config.Languages) error {
 		return fmt.Errorf("it is too late to change the answer for job %s, the encoding has started; see: doener undo --help", j.ID)
 	}
 	next, id := *j, *j.Identity
+	next.AskAll = true
 	next.Decision.Versions, next.Decision.Languages, id.Languages = nil, nil, nil
 	id.Items = maps.Clone(id.Items)
 	files := versionTitles(j, &id)
@@ -219,7 +220,7 @@ func Reopen(j *job.Job, c config.Languages) error {
 		}
 		id.Items[f.Title] = item
 	}
-	q := followUp(&next, &id, c, false)
+	q := followUp(&next, &id, c)
 	if q == nil {
 		return fmt.Errorf("there is nothing to choose for job %s", j.ID)
 	}
