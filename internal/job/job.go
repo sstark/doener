@@ -72,11 +72,14 @@ type File struct {
 	Size     int64   `json:"size,omitempty"`
 	Chapters int     `json:"chapters,omitempty"`
 	// As reported by MakeMKV for the title on the disc.
-	DiscBytes   int64   `json:"disc_bytes,omitempty"`
-	DiscSeconds float64 `json:"disc_seconds,omitempty"`
-	Audio       []Audio `json:"audio,omitempty"`
-	Trimmed     bool    `json:"trimmed,omitempty"` // unwanted languages were removed
-	Encoded     bool    `json:"encoded,omitempty"` // encoded, or tagged for music
+	DiscBytes   int64    `json:"disc_bytes,omitempty"`
+	DiscSeconds float64  `json:"disc_seconds,omitempty"`
+	Audio       []Audio  `json:"audio,omitempty"`
+	Subtitles   []string `json:"subtitles,omitempty"` // languages
+	Source      string   `json:"source,omitempty"`    // playlist on the disc, e.g. 00800.mpls
+	Segments    string   `json:"segments,omitempty"`  // of the video on a Blu-ray
+	Trimmed     bool     `json:"trimmed,omitempty"`   // unwanted languages were removed
+	Encoded     bool     `json:"encoded,omitempty"`   // encoded, or tagged for music
 	// Dest is set before the file is moved and Moved afterwards, so that an
 	// interrupted move can be continued.
 	Dest  string `json:"dest,omitempty"`
@@ -201,6 +204,7 @@ type Item struct {
 	Episodes []int  `json:"episodes,omitempty"`
 	MBID     string `json:"mbid,omitempty"`
 	Version  string `json:"version,omitempty"` // name of the cut before the user chose
+	Why      string `json:"why,omitempty"`     // it was dropped without asking
 }
 
 type AlbumIdentity struct {

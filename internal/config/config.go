@@ -122,6 +122,7 @@ type AI struct {
 type Identify struct {
 	TrustDiscOrder bool   `toml:"trust_disc_order"`
 	TheDiscDB      string `toml:"thediscdb_url"`
+	Wikidata       string `toml:"wikidata_url"`
 }
 
 type Encode struct {

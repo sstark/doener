@@ -18,7 +18,7 @@ func TestLookup(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { fmt.Fprint(w, answer) }))
 	defer srv.Close()
 	c := &Client{srv.URL}
-	d, err := c.Lookup(context.Background(), []Title{{201, 3180}, {200, 3120}, {9, 300}, {8, 200}})
+	d, err := c.Lookup(context.Background(), []Title{{201, 3180, ""}, {200, 3120, ""}, {9, 300, ""}, {8, 200, ""}})
 	if err != nil || d == nil || d.Number != 2 || !d.TV || d.TMDBID != 7 {
 		t.Fatal(d, err)
 	}
@@ -26,12 +26,31 @@ func TestLookup(t *testing.T) {
 	if !reflect.DeepEqual(d.Matches, want) {
 		t.Error(d.Matches)
 	}
-	if d, _ := c.Lookup(context.Background(), []Title{{777, 3180}}); d != nil {
+	if d, _ := c.Lookup(context.Background(), []Title{{777, 3180, ""}}); d != nil {
 		t.Error("recognized a foreign disc", d)
 	}
-	m, err := c.Episodes(context.Background(), 7, 1, []Title{{1, 3001}, {2, 9999}})
+	m, err := c.Episodes(context.Background(), 7, 1, []Title{{1, 3001, ""}, {2, 9999, ""}})
 	if err != nil || len(m) != 1 || m[0].Name != "A" {
 		t.Error(m, err)
+	}
+}
+
+func TestSameSize(t *testing.T) {
+	pause = 0
+	calls := 0
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		if calls++; calls == 1 {
+			fmt.Fprint(w, `{"errors":[{"message":"The request exceeded the configured timeout"}]}`)
+			return
+		}
+		fmt.Fprint(w, `{"data":{"mediaItems":{"nodes":[{"title":"Interstellar","type":"Movie","releases":[{"discs":[{"index":1,"titles":[
+			{"duration":"2:49:03","size":5,"sourceFile":"00100.mpls","item":{"title":"Interstellar","type":"MainMovie"}},
+			{"duration":"2:49:03","size":5,"sourceFile":"00101.mpls","item":null}]}]}]}]}}}`)
+	}))
+	defer srv.Close()
+	d, err := (&Client{srv.URL}).Lookup(context.Background(), []Title{{5, 10143, "00101.mpls"}, {5, 10143, "00100.mpls"}})
+	if err != nil || d == nil || len(d.Matches) != 1 || d.Matches[1].Type != "MainMovie" {
+		t.Error(d, err)
 	}
 }
 
@@ -41,11 +60,15 @@ func TestLive(t *testing.T) {
 		t.Skip("DOENER_LIVE is not set")
 	}
 	c := &Client{"https://thediscdb.com/graphql"}
-	d, err := c.Lookup(context.Background(), []Title{{27385927680, 5612}, {6993813504, 1762}})
+	d, err := c.Lookup(context.Background(), []Title{{27385927680, 5612, ""}, {6993813504, 1762, ""}})
 	if err != nil || d == nil || d.TMDBID != 257368 || d.Matches[0].Type != "MainMovie" || d.Matches[1].Name != "Deleted Scenes" {
 		t.Error(d, err)
 	}
-	m, err := c.Episodes(context.Background(), 157744, 1, []Title{{0, 1}})
+	d, err = c.Lookup(context.Background(), []Title{{45646921728, 10143, "00101.mpls"}, {45646921728, 10143, "00100.mpls"}})
+	if err != nil || d == nil || d.TMDBID != 157336 || len(d.Matches) != 1 || d.Matches[1].Type != "MainMovie" {
+		t.Error(d, err)
+	}
+	m, err := c.Episodes(context.Background(), 157744, 1, []Title{{0, 1, ""}})
 	if err != nil {
 		t.Error(m, err)
 	}

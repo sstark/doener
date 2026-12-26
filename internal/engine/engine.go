@@ -27,6 +27,7 @@ import (
 	"git.home/seb/doener/internal/makemkv"
 	"git.home/seb/doener/internal/musicbrainz"
 	"git.home/seb/doener/internal/tmdb"
+	"git.home/seb/doener/internal/wikidata"
 )
 
 type Engine struct {
@@ -63,6 +64,9 @@ func New(c *config.Config, s *job.Store) (*Engine, error) {
 	}
 	if c.Identify.TheDiscDB != "" {
 		x.Discs = &discdb.Client{URL: c.Identify.TheDiscDB}
+	}
+	if c.Identify.Wikidata != "" {
+		x.Cuts = wikidata.New(c.Identify.Wikidata)
 	}
 	if c.AI.Enabled {
 		x.AI = &llm.Client{URL: c.AI.URL, Model: c.AI.Model}

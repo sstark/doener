@@ -18,6 +18,7 @@ import (
 	"git.home/seb/doener/internal/media"
 	"git.home/seb/doener/internal/musicbrainz"
 	"git.home/seb/doener/internal/tmdb"
+	"git.home/seb/doener/internal/wikidata"
 )
 
 type Identifier struct {
@@ -28,6 +29,7 @@ type Identifier struct {
 	GnuDB    *gnudb.Client    // nil = disabled
 	AcoustID *acoustid.Client // nil = disabled
 	Discs    *discdb.Client   // nil = disabled
+	Cuts     *wikidata.Client // nil = disabled
 	AI       *llm.Client      // nil = disabled
 }
 
@@ -41,10 +43,11 @@ func (x *Identifier) Identify(ctx context.Context, j *job.Job) (*job.Identity, *
 	id, q, err := x.video(ctx, j)
 	if q == nil && err == nil {
 		x.earlierLanguages(j, id)
+		x.cuts(ctx, j, id)
 		if q = x.askPart(j, id); q != nil {
 			return id, q, nil
 		}
-		q = followUp(j, id, x.Config.Languages)
+		q = followUp(j, id, x.Config.Languages, true)
 	}
 	return id, q, err
 }

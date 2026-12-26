@@ -40,6 +40,7 @@ type Title struct {
 	Chapters int
 	Source   string // e.g. 00800.mpls
 	Segments string // e.g. 1,2,5-7
+	Angle    string // set if there are several
 	Output   string // file name MakeMKV will use
 	// Languages of the tracks on the disc
 	Audio, Subtitles []string
@@ -160,6 +161,8 @@ func (d *Disc) set(kind string, f []string) {
 			t.Seconds = parseDuration(v)
 		case 11:
 			t.Bytes, _ = strconv.ParseInt(v, 10, 64)
+		case 15:
+			t.Angle = v
 		case 16:
 			t.Source = v
 		case 26:

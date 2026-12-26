@@ -96,19 +96,13 @@ func (x *Identifier) discDB(ctx context.Context, j *job.Job) (*job.Identity, err
 			item.Role, item.Episodes = job.RoleEpisode, m.Episodes
 			seasons[m.Season] = true
 			id.Season, content = m.Season, true
-		case ok && !d.TV && m.Type == "MainMovie":
-			item.Role = job.RoleMain
-			if Similarity(item.Title, d.Title) > 0.9 {
-				item.Title = "" // not the name of a version
-			}
-			if content {
-				item.Role = job.RoleVersion
-			}
-			content = true
 		case !ok && f.Seconds > 0.8*mainSeconds(j.Files):
 			item.Role = job.RoleSkip // probably the main title in disguise
 		}
 		id.Items[f.Title] = item
+	}
+	if !d.TV {
+		id.Items = movieItems(j, d)
 	}
 	if !content && d.TV || len(seasons) > 1 {
 		return nil, nil // not detailed enough, or too complicated
@@ -131,9 +125,43 @@ func (x *Identifier) discDB(ctx context.Context, j *job.Job) (*job.Identity, err
 	return id, nil
 }
 
+// movieItems gives the titles of a movie the roles that TheDiscDB says.
+func movieItems(j *job.Job, d *discdb.Disc) map[int]job.Item {
+	items := map[int]job.Item{}
+	var movies []job.File
+	for i, f := range j.Files {
+		m := d.Matches[i]
+		if m.Type != "MainMovie" {
+			continue
+		}
+		item := job.Item{Role: job.RoleMain, Title: m.Name}
+		if Similarity(m.Name, d.Title) > 0.9 {
+			item.Title = "" // not the name of a version
+		}
+		if len(movies) > 0 {
+			item.Role = job.RoleVersion
+		}
+		items[f.Title] = item
+		movies = append(movies, f)
+	}
+	for i, f := range j.Files {
+		m, ok := d.Matches[i]
+		switch {
+		case m.Type == "MainMovie":
+		case !ok && slices.ContainsFunc(movies, func(o job.File) bool { return sameVideo(j, f, o) }):
+			items[f.Title] = job.Item{Role: job.RoleVersion} // with other languages
+		case !ok && f.Seconds > 0.8*mainSeconds(j.Files):
+			items[f.Title] = job.Item{Role: job.RoleSkip} // probably the main title in disguise
+		default:
+			items[f.Title] = job.Item{Role: job.RoleExtra, Title: m.Name}
+		}
+	}
+	return items
+}
+
 func discTitles(files []job.File) (out []discdb.Title) {
 	for _, f := range files {
-		out = append(out, discdb.Title{Bytes: f.DiscBytes, Seconds: cmp.Or(f.DiscSeconds, f.Seconds)})
+		out = append(out, discdb.Title{Bytes: f.DiscBytes, Seconds: cmp.Or(f.DiscSeconds, f.Seconds), Source: f.Source})
 	}
 	return out
 }

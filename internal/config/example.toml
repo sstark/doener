@@ -71,7 +71,9 @@ track_name = "{{.AlbumArtist}}/{{.Album}}/{{if gt .Discs 1}}{{.Disc}}-{{end}}{{p
 # All audio and subtitle languages are kept. Only if there is audio in more than
 # this many languages you are asked which to keep. 0 = never ask.
 max_audio = 4
-# What the first choice then offers, in addition to the original language.
+# What the first choice then offers, in addition to the original language. If a
+# Blu-ray has the same video several times, a title that has fewer of these
+# languages than another one, and none that it lacks, is left out without asking.
 usual = ["de", "en"]
 
 [tmdb]
@@ -130,6 +132,9 @@ min_confidence = 0.8
 trust_disc_order = true
 # TheDiscDB knows the titles of many discs. No key needed. Empty = don't use it.
 thediscdb_url = "https://thediscdb.com/graphql"
+# Wikidata knows how long the cuts of some movies are, to tell which is the
+# director's cut. No key needed. Empty = don't use it.
+wikidata_url = "https://query.wikidata.org/sparql"
 
 [encode]
 # MakeMKV keeps the video at its full size. HandBrake makes it smaller and puts

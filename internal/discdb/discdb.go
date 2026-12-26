@@ -23,6 +23,7 @@ type Client struct{ URL string }
 type Title struct {
 	Bytes   int64
 	Seconds float64
+	Source  string // playlist, if known
 }
 
 // Match is a title as described in the database.
@@ -43,7 +44,7 @@ type Disc struct {
 	Matches map[int]Match // by index into the titles asked for
 }
 
-const fields = `title year type externalids{tmdb} releases{discs{index titles{duration size item{title type season episode}}}}`
+const fields = `title year type externalids{tmdb} releases{discs{index titles{duration size sourceFile item{title type season episode}}}}`
 
 type item struct {
 	Title       string `json:"title"`
@@ -63,6 +64,7 @@ type item struct {
 type rawTitle struct {
 	Duration string `json:"duration"`
 	Size     int64  `json:"size"`
+	Source   string `json:"sourceFile"`
 	Item     *struct {
 		Title   string `json:"title"`
 		Type    string `json:"type"`
@@ -100,7 +102,27 @@ func (r rawTitle) match() Match {
 	return m
 }
 
-func (c *Client) query(ctx context.Context, where string) ([]item, error) {
+// pause before trying again; the database is sometimes too slow for its own
+// time limit.
+var pause = 5 * time.Second
+
+func (c *Client) query(ctx context.Context, where string) (items []item, err error) {
+	for try := range 3 {
+		if try > 0 {
+			select {
+			case <-time.After(pause << try): // 10, 20 seconds
+			case <-ctx.Done():
+				return nil, ctx.Err()
+			}
+		}
+		if items, err = c.queryOnce(ctx, where); err == nil || ctx.Err() != nil {
+			break
+		}
+	}
+	return items, err
+}
+
+func (c *Client) queryOnce(ctx context.Context, where string) ([]item, error) {
 	body, err := json.Marshal(map[string]string{"query": "{mediaItems(first:5,where:" + where + "){nodes{" + fields + "}}}"})
 	if err != nil {
 		return nil, err
@@ -144,6 +166,25 @@ func (c *Client) query(ctx context.Context, where string) ([]item, error) {
 // minSeconds leaves out menus and logos, which many discs share.
 const minSeconds = 600
 
+// find returns the entry for a title. Several can have the same size, because
+// they play the same video with other tracks: then the playlist decides.
+func find(raws []rawTitle, t Title) *rawTitle {
+	var first *rawTitle
+	for i := range raws {
+		r := &raws[i]
+		if r.Size != t.Bytes || math.Abs(r.seconds()-t.Seconds) > 2 {
+			continue
+		}
+		if t.Source != "" && r.Source == t.Source {
+			return r
+		}
+		if first == nil {
+			first = r
+		}
+	}
+	return first
+}
+
 // Lookup recognizes a disc by the exact sizes of its longer titles. It
 // returns nil if the disc is unknown.
 func (c *Client) Lookup(ctx context.Context, titles []Title) (*Disc, error) {
@@ -174,17 +215,15 @@ func (c *Client) Lookup(ctx context.Context, titles []Title) (*Disc, error) {
 				out := &Disc{TV: strings.EqualFold(it.Type, "Series"), Title: it.Title, Year: it.Year, Number: d.Index, Matches: map[int]Match{}}
 				out.TMDBID, _ = strconv.Atoi(it.ExternalIDs.TMDB)
 				for i, t := range titles {
-					for _, raw := range d.Titles {
-						if raw.Size != t.Bytes || math.Abs(raw.seconds()-t.Seconds) > 2 {
-							continue
-						}
-						if t.Seconds >= minSeconds {
-							hits++
-						}
-						if raw.Item != nil {
-							out.Matches[i] = raw.match()
-						}
-						break
+					raw := find(d.Titles, t)
+					if raw == nil {
+						continue
+					}
+					if t.Seconds >= minSeconds {
+						hits++
+					}
+					if raw.Item != nil {
+						out.Matches[i] = raw.match()
 					}
 				}
 				if hits > bestHits && hits*2 >= len(long) {

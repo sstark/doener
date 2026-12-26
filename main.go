@@ -119,6 +119,9 @@ func (a *app) files(j *job.Job) {
 			for _, e := range item.Episodes {
 				role += fmt.Sprintf(" %d", e)
 			}
+			if item.Why != "" {
+				role += " (" + item.Why + ")"
+			}
 		}
 		fmt.Fprintf(w, "  title %d\t%s\t%s\t%s\n", f.Title, duration(f.Seconds), role, path)
 	}

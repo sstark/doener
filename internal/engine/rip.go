@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io/fs"
 	"log"
+	"maps"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -441,8 +442,13 @@ func collect(ctx context.Context, dir string, wanted []makemkv.Title) (files []j
 			continue
 		}
 		found[t.ID] = true
+		segments := t.Segments
+		if t.Angle != "" {
+			segments = "" // they don't tell the angles apart
+		}
 		files = append(files, job.File{Name: name, Title: t.ID, Seconds: info.Seconds, Size: st.Size(), Chapters: t.Chapters,
-			DiscBytes: t.Bytes, DiscSeconds: t.Seconds, Audio: info.Audio()})
+			DiscBytes: t.Bytes, DiscSeconds: t.Seconds, Audio: info.Audio(),
+			Subtitles: slices.Sorted(maps.Keys(info.Languages("subtitle"))), Source: t.Source, Segments: segments})
 	}
 	for _, t := range wanted {
 		if !found[t.ID] {

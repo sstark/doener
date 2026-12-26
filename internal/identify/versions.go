@@ -2,14 +2,19 @@ package identify
 
 import (
 	"cmp"
+	"context"
 	"fmt"
+	"log"
 	"maps"
+	"math"
 	"slices"
 	"strings"
 	"time"
 
 	"git.home/seb/doener/internal/config"
 	"git.home/seb/doener/internal/job"
+	"git.home/seb/doener/internal/media"
+	"git.home/seb/doener/internal/wikidata"
 )
 
 // versionTitles returns the titles that are versions of the movie.
@@ -26,38 +31,153 @@ func versionTitles(j *job.Job, id *job.Identity) (files []job.File) {
 	return files
 }
 
+// sameVideo: two titles of a Blu-ray that play the same clips and differ only
+// in their tracks. On DVDs segments are numbered per title and say nothing.
+func sameVideo(j *job.Job, a, b job.File) bool {
+	return strings.Contains(j.DiscType, "Blu-ray") && a.Segments != "" && a.Segments == b.Segments && math.Abs(a.Seconds-b.Seconds) <= 1
+}
+
+func audioLanguages(f job.File) (out []string) {
+	for _, a := range f.Audio {
+		if a.Language != "" && !slices.Contains(out, a.Language) {
+			out = append(out, a.Language)
+		}
+	}
+	return out
+}
+
+func languageNames(codes []string) string {
+	var names []string
+	for _, l := range codes {
+		names = append(names, media.LanguageName(l))
+	}
+	return cmp.Or(strings.Join(names, ", "), "in an unknown language")
+}
+
+// dropVariants leaves out versions with the same video as another one that has
+// more of the usual languages and lacks none of them.
+func dropVariants(j *job.Job, id *job.Identity, c config.Languages) {
+	useful := func(f job.File) (out []string) {
+		for _, l := range audioLanguages(f) {
+			if slices.Contains(c.Usual, l) || l == id.Original {
+				out = append(out, l)
+			}
+		}
+		return out
+	}
+	files := versionTitles(j, id)
+	for _, f := range files {
+		for _, better := range files {
+			item, other := id.Items[f.Title], id.Items[better.Title]
+			have, more := useful(f), useful(better)
+			if item.Role == job.RoleDrop || other.Role == job.RoleDrop || !sameVideo(j, f, better) || len(more) <= len(have) ||
+				slices.ContainsFunc(have, func(l string) bool { return !slices.Contains(more, l) }) {
+				continue
+			}
+			if item.Role == job.RoleMain {
+				other.Role = job.RoleMain
+				id.Items[better.Title] = other
+			}
+			id.Items[f.Title] = job.Item{Role: job.RoleDrop, Version: cmp.Or(item.Version, item.Title),
+				Why: fmt.Sprintf("same video as title %d, but audio only %s", better.Title, languageNames(audioLanguages(f)))}
+		}
+	}
+}
+
+// cuts looks up the names of the versions. They are nice to have, so errors
+// are ignored.
+func (x *Identifier) cuts(ctx context.Context, j *job.Job, id *job.Identity) {
+	files := versionTitles(j, id)
+	if x.Cuts == nil || id.TMDBID == 0 || j.Decision.Versions != nil ||
+		!slices.ContainsFunc(files, func(f job.File) bool { return math.Abs(f.Seconds-files[0].Seconds) > 60 }) {
+		return
+	}
+	cuts, err := x.Cuts.Cuts(ctx, id.TMDBID)
+	if err != nil {
+		log.Printf("%s: Wikidata: %v", j.ID, err)
+	}
+	nameCuts(j, id, cuts)
+}
+
+// nameCuts names the versions by their running time, if only one cut fits.
+func nameCuts(j *job.Job, id *job.Identity, cuts []wikidata.Cut) {
+	for _, f := range versionTitles(j, id) {
+		item := id.Items[f.Title]
+		var names []string
+		for _, c := range cuts {
+			if math.Abs(f.Seconds/60-c.Minutes) <= 1.5 && !slices.Contains(names, c.Name) {
+				names = append(names, c.Name)
+			}
+		}
+		if item.Title == "" && len(names) == 1 {
+			item.Title = strings.ToUpper(names[0][:1]) + names[0][1:]
+			id.Items[f.Title] = item
+		}
+	}
+}
+
+// compared tells how a version relates to the official running time.
+func compared(f job.File, id *job.Identity) string {
+	if id.Runtime == 0 {
+		return ""
+	}
+	diff := f.Seconds/60 - float64(id.Runtime)
+	switch {
+	case runtimeDiff(f.Seconds, id.Runtime)*float64(id.Runtime) <= 1.5:
+		return "the official running time"
+	case diff > 0:
+		return fmt.Sprintf("%.0f min longer than the official running time", diff)
+	}
+	return fmt.Sprintf("%.0f min shorter than the official running time", -diff)
+}
+
 // askVersions asks which cut to keep if there are several. With a single one,
 // there is no question.
 func askVersions(j *job.Job, id *job.Identity) *job.Question {
-	files := versionTitles(j, id)
+	files := slices.DeleteFunc(versionTitles(j, id), func(f job.File) bool { return id.Items[f.Title].Role == job.RoleDrop })
 	if len(files) < 2 {
 		for t, item := range id.Items {
 			if item.Role == job.RoleMain {
+				item.Version = cmp.Or(item.Version, item.Title)
 				item.Title = "" // there is nothing to tell apart
 				id.Items[t] = item
 			}
 		}
 		return nil
 	}
+	allSame := !slices.ContainsFunc(files, func(f job.File) bool { return !sameVideo(j, f, files[0]) })
 	var choices []job.Choice
 	var all []job.Version
-	for _, f := range files {
+	for i, f := range files {
 		item := id.Items[f.Title]
-		v := job.Version{Title: f.Title, Name: item.Title}
-		all = append(all, v)
-		label := fmt.Sprintf("Title %d: %s, %d chapters, %.1f GB", f.Title,
-			(time.Duration(f.Seconds) * time.Second).String(), f.Chapters, float64(f.Size)/1e9)
+		all = append(all, job.Version{Title: f.Title, Name: item.Title})
+		parts := []string{(time.Duration(f.Seconds) * time.Second).String()}
 		if item.Title != "" {
-			label += ", " + item.Title
+			parts = append(parts, item.Title)
 		}
-		if item.Role == job.RoleMain && id.TMDBID != 0 {
-			label += " (closest to the official running time)"
+		if s := compared(f, id); s != "" && !allSame {
+			parts = append(parts, s)
 		}
-		choices = append(choices, job.Choice{Label: label, Decision: job.Decision{Versions: []job.Version{{Title: f.Title}}}})
+		if k := slices.IndexFunc(files[:i], func(o job.File) bool { return sameVideo(j, f, o) }); k >= 0 && !allSame {
+			parts = append(parts, fmt.Sprintf("same video as title %d", files[k].Title))
+		}
+		if len(f.Audio) > 0 {
+			parts = append(parts, "audio "+languageNames(audioLanguages(f)))
+		}
+		if len(f.Subtitles) > 0 && slices.ContainsFunc(files, func(o job.File) bool { return !slices.Equal(o.Subtitles, f.Subtitles) }) {
+			parts = append(parts, "subtitles "+languageNames(f.Subtitles))
+		}
+		parts = append(parts, fmt.Sprintf("%d chapters", f.Chapters), fmt.Sprintf("%.1f GB", float64(f.Size)/1e9))
+		choices = append(choices, job.Choice{Label: fmt.Sprintf("Title %d: %s", f.Title, strings.Join(parts, "; ")),
+			Decision: job.Decision{Versions: []job.Version{{Title: f.Title}}}})
 	}
 	choices = append(choices, job.Choice{Label: "Keep all of them", Decision: job.Decision{Versions: all}})
-	return ask(job.AskVersions, fmt.Sprintf("%s (%d) is on this disc in %d versions. Which one do you want to keep?\n"+
-		"The others will be deleted from the staging area once the movie is in the library.", id.Title, id.Year, len(files)), choices...)
+	note := ""
+	if allSame {
+		note = " They have the same video and differ only in audio and subtitles."
+	}
+	return ask(job.AskVersions, fmt.Sprintf("%s (%d) is on this disc in %d versions.%s Which one do you want to keep?\n"+
+		"The others will be deleted from the staging area once the movie is in the library.", id.Title, id.Year, len(files), note), choices...)
 }
 
 // keepVersions applies the answer to the identity.
@@ -99,7 +219,7 @@ func Reopen(j *job.Job, c config.Languages) error {
 		}
 		id.Items[f.Title] = item
 	}
-	q := followUp(&next, &id, c)
+	q := followUp(&next, &id, c, false)
 	if q == nil {
 		return fmt.Errorf("there is nothing to choose for job %s", j.ID)
 	}

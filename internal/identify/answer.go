@@ -260,7 +260,7 @@ func Answer(s *job.Store, c config.Languages, id, text string) (*job.Job, error)
 			j.State = job.Prepared // this only comes up when publishing
 		case (d.Part != nil || d.Versions != nil || d.Languages != nil) && j.Identity != nil:
 			j.State = job.Ready
-			if q := followUp(j, j.Identity, c); q != nil {
+			if q := followUp(j, j.Identity, c, true); q != nil {
 				j.State, j.Question = job.NeedsInput, q
 			}
 		default:

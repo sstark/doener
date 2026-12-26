@@ -131,6 +131,13 @@ func (e *Engine) identify(ctx context.Context, j *job.Job) error {
 	}
 	j = e.update(j.ID, func(j *job.Job) {
 		j.Identity, j.Question = id, q
+		if id != nil {
+			for t, item := range id.Items {
+				if item.Why != "" {
+					j.Logf("title %d is left out: %s", t, item.Why)
+				}
+			}
+		}
 		j.Error, j.Progress, j.Attempts, j.RetryAt = "", "", 0, time.Time{}
 		if q != nil {
 			j.State = job.NeedsInput

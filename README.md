@@ -52,6 +52,10 @@ Movies and shows, first match wins:
    asked five times with shuffled options, because it sounds sure even when it guesses
 5. you
 
+Versions are told apart by TheDiscDB, or by the running times of the cuts in
+[Wikidata](https://www.wikidata.org). If two have the same video and one of them has more of
+your `usual` languages, only that one is kept, without asking.
+
 If a movie is there in several versions, such as the theatrical and the director's cut, all
 are ripped and doener asks which one to keep (or all, or `keep 0, 2=Director's Cut`). The
 others are deleted from staging once the movie is published. `doener answer <job>` lets you
