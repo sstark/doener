@@ -3,6 +3,8 @@ package main
 import (
 	"os"
 	"regexp"
+	"strings"
+	"unicode/utf8"
 
 	"golang.org/x/sys/unix"
 )
@@ -21,10 +23,20 @@ func isTerminal(f *os.File) bool {
 	return err == nil
 }
 
-// banner returns the logo, in color if the terminal wants it.
-func banner() string {
-	if os.Getenv("NO_COLOR") != "" || !isTerminal(os.Stdout) {
-		return escapes.ReplaceAllString(logo, "")
+// banner returns the logo with text to the right of it, one string per line, in
+// color if the terminal wants it.
+func banner(text ...string) string {
+	const width = 10 // of the logo and the gap
+	var b strings.Builder
+	for i, l := range strings.Split(strings.TrimSuffix(logo, "\n"), "\n") {
+		plain := escapes.ReplaceAllString(l, "")
+		if os.Getenv("NO_COLOR") != "" || !isTerminal(os.Stdout) {
+			l = plain
+		}
+		if i < len(text) && text[i] != "" {
+			l += strings.Repeat(" ", width-utf8.RuneCountInString(plain)) + text[i]
+		}
+		b.WriteString(l + "\n")
 	}
-	return logo
+	return b.String()
 }

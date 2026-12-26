@@ -41,17 +41,20 @@ func rootCommand() *cobra.Command {
 	cobra.EnableCommandSorting = false
 	var path string // of the configuration
 
+	const about = "doener archives DVDs, Blu-rays and audio CDs, unattended."
+	const jobs, example = "A <job> is any unique part of its ID or of its title,", "e.g. 1509 or inception."
 	root := &cobra.Command{
-		Use:   "doener",
-		Short: "Archives DVDs, Blu-rays and audio CDs, unattended",
-		Long: "doener archives DVDs, Blu-rays and audio CDs, unattended.\n\n" +
-			"A <job> is any unique part of its ID or of its title, e.g. 1509 or inception.",
+		Use:           "doener",
+		Short:         "Archives DVDs, Blu-rays and audio CDs, unattended",
+		Long:          about + "\n\n" + jobs + " " + example,
 		Args:          cobra.NoArgs,
 		SilenceUsage:  true,
 		SilenceErrors: true,
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			fmt.Println(banner())
-			return cmd.Help()
+			// In two lines, so that it fits into 80 columns next to the logo
+			fmt.Println(banner("", about, "", jobs, example))
+			fmt.Print(cmd.UsageString())
+			return nil
 		},
 	}
 	root.PersistentFlags().StringVar(&path, "config", "", "configuration file (default "+config.DefaultPath()+")")
