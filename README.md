@@ -207,6 +207,14 @@ Each can be read from a file (`*_file` settings), which suits sops.
 
 makemkvcon and HandBrakeCLI come from the PATH; see the `package` option for nixpkgs.
 
+## Limitations
+
+- This is an early release, without long-term testing or experience yet.
+- Use one drive at a time. By default doener watches all optical drives in parallel, but
+  that is untested. If you have several, choose one with `drives`.
+- There is only a command line. A graphical frontend would have to be a separate project.
+- Without Nix, doener and the tools it needs have to be installed by hand.
+
 ## Development
 
 `go test ./...` runs everything against a fake makemkvcon and fake web services; it needs
