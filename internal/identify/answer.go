@@ -26,7 +26,8 @@ func Help(kind string) string {
 ` + park
 	case job.AskVersions:
 		return `  all                       keep all versions
-  keep 0, 2=Director's Cut  keep these titles, optionally with a name
+  keep 1, 3                 keep several versions, here numbers 1 and 3
+  keep 1, 2=Uncut           keep 1 and 2, with "Uncut" in the file name of number 2
 ` + search + "  movie <title> (<year>)    it's another movie\n" + park
 	case job.AskPart:
 		return "  part <n>                  part of the movie\n" + search + "  movie <title> (<year>)    it's another movie\n" + park

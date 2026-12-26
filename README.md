@@ -86,9 +86,25 @@ Versions are told apart by TheDiscDB, or by the running times of the cuts in
 your `usual` languages, only that one is kept, without asking.
 
 If a movie is there in several versions, such as the theatrical and the director's cut, all
-are ripped and doener asks which one to keep (or all, or `keep 0, 2=Director's Cut`). The
-others are deleted from staging once the movie is published. `doener answer <job>` lets you
-change your mind about versions and languages until the encoding starts.
+are ripped and doener asks which to keep. The numbers are those of the list that it shows:
+
+| Answer | What is kept |
+|---|---|
+| `2` | only number 2 |
+| `all` | all versions |
+| `keep 1, 3` | numbers 1 and 3 |
+| `keep 1, 2=Uncut` | numbers 1 and 2, and number 2 is named "Uncut" |
+
+You make up the name after the `=`. It becomes part of the file name, and Jellyfin shows it when
+it lets you choose the version. The last answer results in:
+
+```
+Brazil (1985)/Brazil (1985).mkv
+Brazil (1985)/Brazil (1985) - Uncut.mkv
+```
+
+Versions that you don't keep are deleted from staging once the movie is published. `doener
+answer <job>` lets you change your mind about versions and languages until the encoding starts.
 
 All audio languages and subtitles are kept. If there is audio in more than four languages
 (`max_audio`), doener asks which to keep; the answer also counts for further discs of the same

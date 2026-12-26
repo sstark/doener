@@ -1,6 +1,8 @@
 package identify
 
 import (
+	"reflect"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -105,5 +107,23 @@ func TestUsualLanguages(t *testing.T) {
 	j.Identity, j.State = id, job.Ready
 	if err := Reopen(j, c); err != nil || j.Question.Kind != job.AskLanguages || len(j.Question.Choices) != 2 {
 		t.Errorf("%+v %v", j.Question, err)
+	}
+}
+
+// "1" and "keep 1" are the same, whatever number the title has.
+func TestKeepNumbers(t *testing.T) {
+	j := &job.Job{Kind: job.Video, Files: files(132.8, 110.3)}
+	j.Identity = &job.Identity{Type: "movie", TMDBID: 101, Title: "Léon", Runtime: 110, Items: assignMovie(j.Files, 110)}
+	j.Question = askVersions(j, j.Identity)
+	for i := range 2 {
+		plain, err := Parse(j, strconv.Itoa(i+1))
+		keep, err2 := Parse(j, "keep "+strconv.Itoa(i+1))
+		if err != nil || err2 != nil || !reflect.DeepEqual(plain, keep) {
+			t.Error(plain, keep, err, err2)
+		}
+	}
+	d, err := Parse(j, "keep 2=Short, 1")
+	if err != nil || !reflect.DeepEqual(d.Versions, []job.Version{{Title: j.Files[1].Title, Name: "Short"}, {Title: j.Files[0].Title}}) {
+		t.Error(d, err)
 	}
 }

@@ -211,19 +211,19 @@ func TestMovie(t *testing.T) {
 		t.Fatal(err)
 	}
 	f.want(f.work(), job.NeedsInput)
-	for _, bad := range []string{"keep 2", "keep 0, 0", "keep x", "9"} { // 2 is an extra
+	for _, bad := range []string{"keep 0", "keep 3", "keep 1, 1", "keep x", "9"} { // 3 is all of them
 		if _, err := identify.Answer(f.e.Store, f.e.Config.Languages, j.ID, bad); err == nil {
 			t.Error("accepted", bad)
 		}
 	}
 	// Parked questions can still be answered.
-	for _, a := range []string{"park", "keep 0, 1=Director's Cut"} {
+	for _, a := range []string{"park", "keep 1, 2=Uncut"} {
 		if _, err := identify.Answer(f.e.Store, f.e.Config.Languages, j.ID, a); err != nil {
 			t.Fatal(err)
 		}
 	}
 	f.want(f.work(), job.Done)
-	f.exists("movies/Something Else (1999)/Something Else (1999).mkv", "movies/Something Else (1999)/Something Else (1999) - Director's Cut.mkv")
+	f.exists("movies/Something Else (1999)/Something Else (1999).mkv", "movies/Something Else (1999)/Something Else (1999) - Uncut.mkv")
 }
 
 func TestOneVersion(t *testing.T) {
@@ -265,7 +265,7 @@ func TestChangeAnswer(t *testing.T) {
 		t.Fatal(err)
 	}
 	stale := f.get(j.ID)
-	f.answer(j.ID, "keep 1=Long")
+	f.answer(j.ID, "keep 2=Long")
 	f.want(f.get(j.ID), job.Ready)
 	if w := f.get(j.ID).OpenWarnings(); strings.Join(w, ", ") != "title 1 is incomplete, other" {
 		t.Error(w)

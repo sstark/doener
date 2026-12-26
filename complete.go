@@ -86,8 +86,21 @@ func completeAnswer(path *string) cobra.CompletionFunc {
 					out = append(out, describe(fmt.Sprint(i+1), c.Label))
 				}
 			}
+			seen := map[string]bool{}
 			for _, m := range answerWord.FindAllStringSubmatch(identify.Help(kind), -1) {
-				out = append(out, describe(m[1], strings.TrimSpace(m[2]+"  "+m[3])))
+				if seen[m[1]] {
+					continue // another example
+				}
+				seen[m[1]] = true
+				if m[1] == "keep" && kind == job.AskVersions {
+					out = append(out, describe("keep", `keep several versions (keep 1, 3), or name one in its file name (keep 1, 2=Uncut)`))
+					continue
+				}
+				text := m[3]
+				if m[2] != "" {
+					text += ": " + m[1] + m[2]
+				}
+				out = append(out, describe(m[1], text))
 			}
 			return out, complete
 		}
@@ -103,9 +116,9 @@ func completeAnswer(path *string) cobra.CompletionFunc {
 				}
 			}
 		case word == "keep" && kind == job.AskVersions && len(args) == 2 && j.Question != nil:
-			for _, c := range j.Question.Choices {
-				if v := c.Decision.Versions; len(v) == 1 {
-					out = append(out, describe(fmt.Sprint(v[0].Title), c.Label))
+			for i, c := range j.Question.Choices {
+				if len(c.Decision.Versions) == 1 {
+					out = append(out, describe(fmt.Sprint(i+1), c.Label))
 				}
 			}
 		case word == "tmdb" && len(args) == 2:

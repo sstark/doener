@@ -131,7 +131,15 @@ func rootCommand() *cobra.Command {
 	add("jobs", &cobra.Command{Use: "questions", Short: "Show the open questions", Args: cobra.NoArgs},
 		func(a *app, _ *cobra.Command, _ []string) error { return a.questions() })
 	answer := add("jobs", &cobra.Command{Use: "answer [job [answer]]", Short: "Answer questions, interactively if no answer is given",
-		Long:              "Answer questions, interactively if no answer is given.\n\nWhich versions and languages of a video to keep can be changed until its encoding\nstarts: doener answer <job> asks again.",
+		Long: "Answer questions, interactively if no answer is given.\n\nWhich versions and languages of a video to keep can be changed until its encoding\nstarts: doener answer <job> asks again.\n\n" +
+			"A plain number selects from the list of choices. What else is possible depends on\nthe question; enter ? when asked, or use the completion of the shell.",
+		Example: "  doener answer                          go through all open questions\n" +
+			"  doener answer inception 2              choose number 2 of the list\n" +
+			"  doener answer inception keep 1, 3      keep versions 1 and 3 of the list\n" +
+			"  doener answer inception keep 1, 2=Uncut\n" +
+			"                                         keep versions 1 and 2, and put \"Uncut\" into\n" +
+			"                                         the file name of number 2\n" +
+			"  doener answer inception keep de, en    keep the audio in German and English",
 		ValidArgsFunction: completeAnswer(&path)},
 		func(a *app, _ *cobra.Command, args []string) error { return a.answer(args) })
 	answer.Flags().SetInterspersed(false) // the answer is free text

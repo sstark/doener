@@ -81,6 +81,10 @@ func TestCompletion(t *testing.T) {
 		t.Error(text)
 	}
 
+	if _, text := complete("answer", versions, ""); !strings.Contains(text, "keep\tkeep several versions (keep 1, 3), or name one in its file name (keep 1, 2=Uncut)\n") {
+		t.Error(text)
+	}
+
 	// Titles are as good as IDs.
 	if j, err := s.Find("incep"); err != nil || j.ID != done {
 		t.Error(j, err)

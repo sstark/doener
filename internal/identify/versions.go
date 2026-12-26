@@ -8,6 +8,7 @@ import (
 	"maps"
 	"math"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -159,7 +160,7 @@ func askVersions(j *job.Job, id *job.Identity) *job.Question {
 			parts = append(parts, s)
 		}
 		if k := slices.IndexFunc(files[:i], func(o job.File) bool { return sameVideo(j, f, o) }); k >= 0 && !allSame {
-			parts = append(parts, fmt.Sprintf("same video as title %d", files[k].Title))
+			parts = append(parts, fmt.Sprintf("same video as number %d", k+1))
 		}
 		if len(f.Audio) > 0 {
 			parts = append(parts, "audio "+languageNames(audioLanguages(f)))
@@ -167,8 +168,8 @@ func askVersions(j *job.Job, id *job.Identity) *job.Question {
 		if len(f.Subtitles) > 0 && slices.ContainsFunc(files, func(o job.File) bool { return !slices.Equal(o.Subtitles, f.Subtitles) }) {
 			parts = append(parts, "subtitles "+languageNames(f.Subtitles))
 		}
-		parts = append(parts, fmt.Sprintf("%d chapters", f.Chapters), fmt.Sprintf("%.1f GB", float64(f.Size)/1e9))
-		choices = append(choices, job.Choice{Label: fmt.Sprintf("Title %d: %s", f.Title, strings.Join(parts, "; ")),
+		parts = append(parts, fmt.Sprintf("%d chapters", f.Chapters), fmt.Sprintf("%.1f GB", float64(f.Size)/1e9), fmt.Sprintf("title %d", f.Title))
+		choices = append(choices, job.Choice{Label: strings.Join(parts, "; "),
 			Decision: job.Decision{Versions: []job.Version{{Title: f.Title}}}})
 	}
 	choices = append(choices, job.Choice{Label: "Keep all of them", Decision: job.Decision{Versions: all}})
@@ -177,7 +178,8 @@ func askVersions(j *job.Job, id *job.Identity) *job.Question {
 		note = " They have the same video and differ only in audio and subtitles."
 	}
 	return ask(job.AskVersions, fmt.Sprintf("%s (%d) is on this disc in %d versions.%s Which one do you want to keep?\n"+
-		"The others will be deleted from the staging area once the movie is in the library.", id.Title, id.Year, len(files), note), choices...)
+		"The others will be deleted from the staging area once the movie is in the library.\n"+
+		"To name a version in its file name, e.g. number 2: keep 1, 2=Uncut", id.Title, id.Year, len(files), note), choices...)
 }
 
 // keepVersions applies the answer to the identity.
@@ -230,20 +232,21 @@ func Reopen(j *job.Job, c config.Languages) error {
 	return nil
 }
 
-// parseVersions understands "0, 2=Director's Cut".
+// parseVersions understands "1, 2=Director's Cut". The numbers are those of the
+// choices, as in a plain answer, not of the titles.
 func parseVersions(j *job.Job, text string) (out []job.Version, err error) {
-	files := versionTitles(j, j.Identity)
 	for part := range strings.SplitSeq(text, ",") {
 		number, name, _ := strings.Cut(part, "=")
-		var v job.Version
-		if _, err := fmt.Sscanf(strings.TrimSpace(number)+"\n", "%d\n", &v.Title); err != nil {
+		n, err := strconv.Atoi(strings.TrimSpace(number))
+		if err != nil {
 			return nil, fmt.Errorf("I don't understand %q", strings.TrimSpace(part))
 		}
-		if !slices.ContainsFunc(files, func(f job.File) bool { return f.Title == v.Title }) {
-			return nil, fmt.Errorf("title %d is not one of the versions", v.Title)
+		if n < 1 || n > len(j.Question.Choices) || len(j.Question.Choices[n-1].Decision.Versions) != 1 {
+			return nil, fmt.Errorf("number %d is not one of the versions", n)
 		}
+		v := j.Question.Choices[n-1].Decision.Versions[0]
 		if slices.ContainsFunc(out, func(o job.Version) bool { return o.Title == v.Title }) {
-			return nil, fmt.Errorf("title %d is there twice", v.Title)
+			return nil, fmt.Errorf("number %d is there twice", n)
 		}
 		v.Name = strings.TrimSpace(name)
 		out = append(out, v)
