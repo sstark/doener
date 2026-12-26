@@ -1,10 +1,4 @@
-```
-    ●
-  ▀▀▀▀▀
-  ▜███▛
-   ▜█▛
-    ┃
-```
+<img src="assets/doener.svg" alt="doener logo" width="160">
 
 # doener
 
@@ -19,6 +13,13 @@ doener answer          # answer what has piled up
 ```
 
 `doener help` lists the rest, e.g. `undo` for a disc that was filed wrongly.
+
+This project tries to achieve unattended ripping by not even offering a fancy web UI, and
+rather stay in the background as much as possible. Setup is reasonably simple, the
+project does not need a lot of extra setup as it's a single binary with just a few external
+dependencies. The log output is tidy, the TUI is simple but feature-rich enough for the
+task. Doener can be easily upgraded without leaving a mess on your system. Yet, special care
+is taken for proper feature selection, tagging, cover art and naming.
 
 ## Getting started
 
@@ -139,8 +140,9 @@ CDs are always stored as FLAC.
 ## Notifications
 
 As a systemd service, doener shows open questions as popups on the desktop
-(`desktop_notifications`), and warns if the staging area has less than `min_free_gb` left. For everything else, such as "ready for the next disc" on your
-phone, `notify_command` runs any program on every event.
+(`desktop_notifications`), and warns if the staging area has less than `min_free_gb` left. For
+everything else, such as "ready for the next disc" on your phone, `notify_command` runs any
+program on every event.
 
 ## Shell completion
 
@@ -152,10 +154,10 @@ completion --help`. Titles work as well: `doener show inception`.
 ## Extras
 
 Of movies, only the movie is ripped, without making-ofs and trailers. To get them for one
-movie, run `doener extras <job>`, or `doener mitalles <job>` (see `doener status --all`) and insert the disc again: then
-only the extras are ripped, to `extras/` next to the movie. `movie_extras = true` always
-rips them. A version that is just the movie with extras cut in is left out as well.
-Discs with nothing but extras are kept, and so are the extras of shows.
+movie, run `doener extras <job>`, or `doener mitalles <job>` (see `doener status --all`) and
+insert the disc again: then only the extras are ripped, to `extras/` next to the movie.
+`movie_extras = true` always rips them. A version that is just the movie with extras cut in
+is left out as well. Discs with nothing but extras are kept, and so are the extras of shows.
 
 ## Titles that share video
 
@@ -186,8 +188,10 @@ rest of the set.
 MakeMKV's files have the full size of the disc. HandBrake shrinks the video (H.265 with
 NVENC by default), converts the audio to E-AC3 and packs both with all subtitles and chapters
 into one MKV. A movie then has about 4 to 6 GB. DTS tracks that only repeat a part of a DTS-HD
-track are removed. `audio = "copy"` keeps lossless sound, which can take 10 GB and more. DVDs are left as they are (`passthrough = ["dvd"]`). The result is only used if length and number of tracks are right; then the full-size
-file is deleted, or moved to `original_dir`. All settings are in the `[encode]` section.
+track are removed. `audio = "copy"` keeps lossless sound, which can take 10 GB and more. DVDs
+are left as they are (`passthrough = ["dvd"]`). The result is only used if length and number
+of tracks are right; then the full-size file is deleted, or moved to `original_dir`. All
+settings are in the `[encode]` section.
 
 ## Keys
 
