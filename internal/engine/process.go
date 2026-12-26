@@ -428,7 +428,8 @@ func (e *Engine) convert(ctx context.Context, j *job.Job, i int, cover string) e
 		e.update(j.ID, func(j *job.Job) { j.Progress = fmt.Sprintf("encoding title %d", f.Title) })
 		c := e.Config.Encode
 		err := media.Encode(ctx, src, tmp, media.EncodeOptions{Command: c.Command, Encoder: c.Encoder, Preset: c.Preset, Profile: c.Profile,
-			SD: c.QualitySD, HD: c.QualityHD, UHD: c.QualityUHD, Deinterlace: c.Deinterlace, ExtraArgs: c.ExtraArgs, SkipHDR: c.SkipHDR}, e.progress(j.ID, fmt.Sprintf("encoding title %d", f.Title)))
+			SD: c.QualitySD, HD: c.QualityHD, UHD: c.QualityUHD, Deinterlace: c.Deinterlace, ExtraArgs: c.ExtraArgs, SkipHDR: c.SkipHDR,
+			Audio: c.Audio, Surround: c.AudioBitrate, Stereo: c.StereoBitrate}, e.progress(j.ID, fmt.Sprintf("encoding title %d", f.Title)))
 		if errors.Is(err, media.ErrSkipped) {
 			log.Printf("%s: title %d: %v", j.ID, f.Title, err)
 			return nil

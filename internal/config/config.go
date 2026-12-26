@@ -127,19 +127,22 @@ type Identify struct {
 }
 
 type Encode struct {
-	Enabled     bool     `toml:"enabled"`
-	Command     string   `toml:"command"`
-	Passthrough []string `toml:"passthrough"`
-	Encoder     string   `toml:"encoder"`
-	Preset      string   `toml:"encoder_preset"`
-	Profile     string   `toml:"encoder_profile"`
-	QualitySD   float64  `toml:"quality_sd"`
-	QualityHD   float64  `toml:"quality_hd"`
-	QualityUHD  float64  `toml:"quality_uhd"`
-	Deinterlace bool     `toml:"deinterlace"`
-	ExtraArgs   []string `toml:"extra_args"`
-	SkipHDR     bool     `toml:"skip_hdr"`
-	OriginalDir string   `toml:"original_dir"`
+	Enabled       bool     `toml:"enabled"`
+	Command       string   `toml:"command"`
+	Passthrough   []string `toml:"passthrough"`
+	Encoder       string   `toml:"encoder"`
+	Preset        string   `toml:"encoder_preset"`
+	Profile       string   `toml:"encoder_profile"`
+	QualitySD     float64  `toml:"quality_sd"`
+	QualityHD     float64  `toml:"quality_hd"`
+	QualityUHD    float64  `toml:"quality_uhd"`
+	Audio         string   `toml:"audio"`
+	AudioBitrate  int      `toml:"audio_bitrate"`
+	StereoBitrate int      `toml:"audio_bitrate_stereo"`
+	Deinterlace   bool     `toml:"deinterlace"`
+	ExtraArgs     []string `toml:"extra_args"`
+	SkipHDR       bool     `toml:"skip_hdr"`
+	OriginalDir   string   `toml:"original_dir"`
 }
 
 func xdg(env, fallback string) string {
@@ -185,6 +188,9 @@ func Load(path string, explicit bool) (*Config, error) {
 		if *p, err = expand(*p); err != nil {
 			return nil, err
 		}
+	}
+	if e := c.Encode; e.Audio != "copy" && (e.Audio == "" || e.AudioBitrate <= 0 || e.StereoBitrate <= 0) {
+		return nil, errors.New("config: encode.audio needs an encoder and bitrates, or \"copy\"")
 	}
 	for _, p := range c.Encode.Passthrough {
 		if p != "dvd" && p != "bluray" && p != "uhd" {

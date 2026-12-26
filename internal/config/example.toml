@@ -142,8 +142,8 @@ wikidata_url = "https://query.wikidata.org/sparql"
 
 [encode]
 # MakeMKV keeps the video at its full size. HandBrake makes it smaller and puts
-# it into a single MKV with all audio tracks, subtitles and chapters. Audio is
-# not converted, except PCM, which becomes FLAC. false = keep the full size.
+# it into a single MKV with the audio tracks, subtitles and chapters.
+# false = keep the full size, including all of the audio.
 enabled = true
 command = "HandBrakeCLI"
 # Disc types that are not encoded: MakeMKV's file is used as it is.
@@ -159,8 +159,16 @@ encoder_profile = "auto"
 # Constant quality for DVD, Blu-ray and UHD. Lower is better and larger; two
 # steps are clearly visible in the size.
 quality_sd = 20
-quality_hd = 22
+quality_hd = 25
 quality_uhd = 25
+# Audio encoder of HandBrake: eac3, ac3, opus, ... or copy = as on the disc (PCM
+# becomes FLAC). Lossless audio is often larger than the video. More than 5.1
+# channels become 5.1. DTS tracks that are also part of a DTS-HD track are always
+# removed. Tracks that are small enough already are not converted.
+audio = "eac3"
+# In kbit/s, for 5.1 and for stereo; mono gets half of the latter.
+audio_bitrate = 448
+audio_bitrate_stereo = 192
 # Only frames that are really interlaced are changed.
 deinterlace = true
 # Any further HandBrake options, e.g. ["--crop-mode", "none"]

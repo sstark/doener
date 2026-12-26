@@ -119,8 +119,9 @@ rest of the set.
 ## Encoding
 
 MakeMKV's files have the full size of the disc. HandBrake shrinks the video (H.265 with
-NVENC by default) and packs it with the untouched audio, all subtitles and chapters into one
-MKV. DVDs are left as they are (`passthrough = ["dvd"]`). The result is only used if length and number of tracks are right; then the full-size
+NVENC by default), converts the audio to E-AC3 and packs both with all subtitles and chapters
+into one MKV. A movie then has about 4 to 6 GB. DTS tracks that only repeat a part of a DTS-HD
+track are removed. `audio = "copy"` keeps lossless sound, which can take 10 GB and more. DVDs are left as they are (`passthrough = ["dvd"]`). The result is only used if length and number of tracks are right; then the full-size
 file is deleted, or moved to `original_dir`. All settings are in the `[encode]` section.
 
 ## Keys
@@ -161,7 +162,7 @@ Each can be read from a file (`*_file` settings), which suits sops.
                 encoder = "nvenc_h265_10bit";
                 encoder_preset = "slow";
                 quality_sd = 20;
-                quality_hd = 22;
+                quality_hd = 25;
                 quality_uhd = 25;
             };
             library = {

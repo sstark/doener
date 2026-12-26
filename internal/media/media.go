@@ -24,6 +24,9 @@ type Stream struct {
 	Index       int    `json:"index"`
 	Type        string `json:"codec_type"`
 	Codec       string `json:"codec_name"`
+	Profile     string `json:"profile"`
+	Channels    int    `json:"channels"`
+	BitRate     string `json:"bit_rate"` // often unknown
 	Width       int    `json:"width"`
 	Height      int    `json:"height"`
 	Disposition struct {
@@ -223,6 +226,8 @@ type EncodeOptions struct {
 	Deinterlace              bool
 	ExtraArgs                []string
 	SkipHDR                  bool
+	Audio                    string // encoder, or copy
+	Surround, Stereo         int    // kbit/s
 }
 
 func (o EncodeOptions) args(width int) []string {
@@ -241,6 +246,95 @@ func (o EncodeOptions) args(width int) []string {
 	return append(args, o.ExtraArgs...)
 }
 
+// tracks returns the streams of a kind.
+func (i *Info) tracks(kind string) (out []Stream) {
+	for _, s := range i.Streams {
+		if s.Type == kind {
+			out = append(out, s)
+		}
+	}
+	return out
+}
+
+// withoutCores returns the positions of the audio tracks to keep. A DTS-HD
+// track contains a plain DTS track, which MakeMKV also saves on its own. same
+// tells whether that is really what a track is: it might be a commentary.
+func withoutCores(tracks []Stream, same func(hd, core int) bool) (keep []int) {
+	for i, s := range tracks {
+		core := s.Codec == "dts" && !strings.HasPrefix(s.Profile, "DTS-HD") && slices.ContainsFunc(tracks[:i], func(o Stream) bool {
+			return o.Codec == "dts" && strings.HasPrefix(o.Profile, "DTS-HD") && Language(o.Tags["language"]) == Language(s.Tags["language"]) &&
+				same(slices.IndexFunc(tracks, func(t Stream) bool { return t.Index == o.Index }), i)
+		})
+		if !core {
+			keep = append(keep, i)
+		}
+	}
+	return keep
+}
+
+// sameCore compares the data of two DTS tracks in several places.
+func sameCore(ctx context.Context, path string, seconds float64, hd, core int) bool {
+	hashes := func(track int, at float64) string {
+		out, err := run(ctx, "ffmpeg", "-v", "error", "-nostdin", "-ss", ftoa(at), "-i", path, "-map", fmt.Sprintf("0:a:%d", track),
+			"-c", "copy", "-bsf:a", "dca_core", "-t", "5", "-f", "framehash", "-")
+		if err != nil {
+			return ""
+		}
+		var b strings.Builder
+		for line := range strings.Lines(string(out)) {
+			if f := strings.Split(strings.TrimSpace(line), ","); !strings.HasPrefix(line, "#") {
+				b.WriteString(f[len(f)-1])
+			}
+		}
+		return b.String()
+	}
+	for _, part := range []float64{0.1, 0.3, 0.5, 0.7, 0.9} {
+		a := hashes(hd, part*seconds)
+		if a == "" || a != hashes(core, part*seconds) {
+			return false
+		}
+	}
+	return true
+}
+
+// audioArgs tells HandBrake what to do with the tracks at these positions.
+func (o EncodeOptions) audioArgs(tracks []Stream, keep []int) []string {
+	if len(keep) == 0 {
+		return []string{"--audio", "none"}
+	}
+	var numbers, encoders, rates, mixes, names []string
+	for _, i := range keep {
+		s := tracks[i]
+		encoder, rate, mix := o.Audio, o.Surround, "5point1"
+		name := s.Tags["title"]
+		switch {
+		case s.Channels == 1:
+			rate, mix = o.Stereo/2, "mono"
+		case s.Channels == 2:
+			rate, mix = o.Stereo, "stereo"
+		}
+		bps, _ := strconv.Atoi(s.BitRate)
+		lossy := slices.Contains([]string{"ac3", "eac3", "aac", "mp3", "opus", "vorbis"}, s.Codec)
+		if encoder == "copy" || lossy && bps > 0 && bps <= rate*1100 { // nothing to gain
+			encoder, rate, mix = "copy", 0, "none"
+		} else if s.Channels > 6 {
+			name = strings.NewReplacer("7.1", "5.1", "6.1", "5.1").Replace(name)
+		}
+		numbers = append(numbers, strconv.Itoa(i+1))
+		encoders = append(encoders, encoder)
+		rates = append(rates, strconv.Itoa(rate))
+		mixes = append(mixes, mix)
+		names = append(names, strings.ReplaceAll(name, ",", ";")) // HandBrake splits at commas
+	}
+	list := func(s []string) string { return strings.Join(s, ",") }
+	args := []string{"--audio", list(numbers), "--aencoder", list(encoders), "--aname", list(names),
+		"--audio-copy-mask", "aac,ac3,eac3,truehd,dts,dtshd,mp2,mp3,opus,vorbis,flac,alac", "--audio-fallback", "flac24"}
+	if o.Audio != "copy" {
+		args = append(args, "--ab", list(rates), "--mixdown", list(mixes))
+	}
+	return args
+}
+
 // ErrSkipped means that the file should stay as it is.
 var ErrSkipped = errors.New("not encoded")
 
@@ -256,7 +350,8 @@ func (i *Info) count(kind string) int {
 
 var percent = regexp.MustCompile(`(\d+\.\d+) %`)
 
-// Encode converts the video with HandBrake and keeps all other tracks.
+// Encode converts video and audio with HandBrake. Duplicate audio tracks are
+// removed, everything else is kept.
 func Encode(ctx context.Context, src, dst string, o EncodeOptions, progress func(float64)) error {
 	in, err := Probe(ctx, src)
 	if err != nil {
@@ -268,11 +363,15 @@ func Encode(ctx context.Context, src, dst string, o EncodeOptions, progress func
 			return fmt.Errorf("%w: HDR", ErrSkipped)
 		}
 	}
-	args := append(o.args(width), "-i", src, "-o", dst, "-f", "av_mkv", "--markers",
-		"--all-audio", "--audio-lang-list", "any", "--aencoder", "copy",
-		"--audio-copy-mask", "aac,ac3,eac3,truehd,dts,dtshd,mp2,mp3,opus,vorbis,flac,alac", "--audio-fallback", "flac24",
+	tracks := in.tracks("audio")
+	keep := withoutCores(tracks, func(hd, core int) bool { return sameCore(ctx, src, in.Seconds, hd, core) })
+	if ctx.Err() != nil {
+		return ctx.Err()
+	}
+	args := append(o.args(width), o.audioArgs(tracks, keep)...)
+	args = append(args, "-i", src, "-o", dst, "-f", "av_mkv", "--markers",
 		"--all-subtitles", "--subtitle-lang-list", "any", "--subtitle-default=none", // else it is marked as forced
-		"--keep-aname", "--keep-subname", "--keep-metadata")
+		"--keep-subname", "--keep-metadata")
 	cmd := exec.CommandContext(ctx, o.Command, args...)
 	var stderr bytes.Buffer
 	cmd.Stderr = &stderr
@@ -312,9 +411,9 @@ func Encode(ctx context.Context, src, dst string, o EncodeOptions, progress func
 		return err
 	}
 	if math.Abs(in.Seconds-out.Seconds) > max(5, 0.005*in.Seconds) || out.count("video") == 0 ||
-		out.count("audio") != in.count("audio") || out.count("subtitle") != in.count("subtitle") {
+		out.count("audio") != len(keep) || out.count("subtitle") != in.count("subtitle") {
 		return fmt.Errorf("encoding %s is incomplete: %.0f of %.0f seconds, %d of %d audio, %d of %d subtitle tracks",
-			filepath.Base(src), out.Seconds, in.Seconds, out.count("audio"), in.count("audio"), out.count("subtitle"), in.count("subtitle"))
+			filepath.Base(src), out.Seconds, in.Seconds, out.count("audio"), len(keep), out.count("subtitle"), in.count("subtitle"))
 	}
 	return nil
 }
