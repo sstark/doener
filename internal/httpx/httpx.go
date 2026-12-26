@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -47,8 +48,11 @@ func (c *Client) Get(ctx context.Context, url string, header http.Header) ([]byt
 	var last error
 	for try := range 5 {
 		if try > 0 {
+			// 2, 4, 8, 16 seconds and a bit. MusicBrainz' limit starts anew with
+			// every second and is used up before its end, so after whole
+			// seconds each attempt would meet the same exhausted part.
 			select {
-			case <-time.After(time.Second << try): // 2, 4, 8, 16 seconds
+			case <-time.After(time.Second<<try + 350*time.Millisecond):
 			case <-ctx.Done():
 				return nil, ctx.Err()
 			}
@@ -78,7 +82,7 @@ func (c *Client) Get(ctx context.Context, url string, header http.Header) ([]byt
 		case resp.StatusCode == http.StatusNotFound:
 			return nil, fmt.Errorf("%s: %w", shown, ErrNotFound)
 		case resp.StatusCode == http.StatusTooManyRequests || resp.StatusCode >= 500:
-			last = fmt.Errorf("%s: %s", shown, resp.Status)
+			last = busy(shown, resp)
 			continue
 		case resp.StatusCode != http.StatusOK:
 			return nil, fmt.Errorf("%s: %s", shown, resp.Status)
@@ -88,6 +92,29 @@ func (c *Client) Get(ctx context.Context, url string, header http.Header) ([]byt
 		return body, nil
 	}
 	return nil, last
+}
+
+// busy explains a 429 or 5xx. MusicBrainz answers 503 for all its limits and
+// tells them apart by X-RateLimit-Zone, which is "global" if the limit for all
+// users together is reached. Limit, Remaining and Reset are only in successful
+// answers. Retry-After is always a second there, so only long times are shown.
+func busy(shown string, resp *http.Response) error {
+	host := resp.Request.URL.Host
+	var text string
+	switch zone := resp.Header.Get("X-RateLimit-Zone"); {
+	case zone == "global":
+		text = host + " is overloaded, too many requests from all its users together"
+	case zone != "":
+		text = fmt.Sprintf("%s refuses more requests from here for now (limit %q)", host, zone)
+	case resp.StatusCode == http.StatusTooManyRequests:
+		text = host + " refuses more requests from here for now"
+	default:
+		text = shown
+	}
+	if s, err := strconv.Atoi(resp.Header.Get("Retry-After")); err == nil && s >= 60 {
+		text += fmt.Sprintf(", asks to wait %v", time.Duration(s)*time.Second)
+	}
+	return fmt.Errorf("%s: %s", text, resp.Status)
 }
 
 func (c *Client) JSON(ctx context.Context, url string, header http.Header, out any) error {

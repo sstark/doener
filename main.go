@@ -89,7 +89,7 @@ func (a *app) status(all bool) error {
 func note(j *job.Job) string {
 	switch {
 	case j.Error != "":
-		return j.Error
+		return j.Error + nextTry(j)
 	case j.Question != nil:
 		first, _, _ := strings.Cut(j.Question.Text, "\n")
 		return first
@@ -99,6 +99,14 @@ func note(j *job.Job) string {
 		}
 	}
 	return j.Progress
+}
+
+// nextTry tells when a job with an error is tried again by itself.
+func nextTry(j *job.Job) string {
+	if j.State == job.Failed || !j.RetryAt.After(time.Now()) {
+		return ""
+	}
+	return " (next attempt at " + j.RetryAt.Local().Format("15:04") + ")"
 }
 
 func duration(sec float64) string {
@@ -134,7 +142,7 @@ func (a *app) show(j *job.Job) {
 		fmt.Println("known from:", j.Identity.Source)
 	}
 	if j.Error != "" {
-		fmt.Println("error:", j.Error)
+		fmt.Println("error:", j.Error+nextTry(j))
 	}
 	for _, w := range j.OpenWarnings() {
 		fmt.Println("warning:", w)
