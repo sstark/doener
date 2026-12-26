@@ -3,6 +3,8 @@ package job
 
 import (
 	"fmt"
+	"regexp"
+	"strconv"
 	"time"
 )
 
@@ -53,6 +55,7 @@ type Job struct {
 	Publish  bool      `json:"publish,omitempty"` // the user said so, if that is needed
 	Question *Question `json:"question,omitempty"`
 
+	Started  bool      `json:"started,omitempty"` // encoding or tagging has begun
 	Progress string    `json:"progress,omitempty"`
 	Error    string    `json:"error,omitempty"`
 	Warnings []string  `json:"warnings,omitempty"`
@@ -197,6 +200,7 @@ type Item struct {
 	Artist   string `json:"artist,omitempty"`
 	Episodes []int  `json:"episodes,omitempty"`
 	MBID     string `json:"mbid,omitempty"`
+	Version  string `json:"version,omitempty"` // name of the cut before the user chose
 }
 
 type AlbumIdentity struct {
@@ -266,6 +270,21 @@ func (j *Job) Name() string {
 		return j.Label
 	}
 	return "unnamed disc"
+}
+
+var titleWarning = regexp.MustCompile(`^title (\d+)\b`)
+
+// OpenWarnings leaves out those about versions that the user doesn't want.
+func (j *Job) OpenWarnings() (out []string) {
+	for _, w := range j.Warnings {
+		if m := titleWarning.FindStringSubmatch(w); m != nil && j.Identity != nil {
+			if n, err := strconv.Atoi(m[1]); err == nil && j.Identity.Items[n].Role == RoleDrop {
+				continue
+			}
+		}
+		out = append(out, w)
+	}
+	return out
 }
 
 // Logf appends to the job's own history.

@@ -65,15 +65,18 @@ var answerWord = regexp.MustCompile(`(?m)^  ([a-z]+)((?: \S+)*)  +(.*)$`)
 
 func completeAnswer(path *string) cobra.CompletionFunc {
 	return func(_ *cobra.Command, args []string, _ string) (out []cobra.Completion, _ cobra.ShellCompDirective) {
-		if len(args) == 0 {
-			return jobs(*path, func(j *job.Job) bool { return j.State == job.NeedsInput || j.State == job.Parked }), complete
-		}
 		a, err := newApp(*path)
 		if err != nil {
 			return nil, complete
 		}
+		if len(args) == 0 {
+			return jobs(*path, func(j *job.Job) bool {
+				again := *j // only to see if it works
+				return j.State == job.NeedsInput || j.State == job.Parked || identify.Reopen(&again, a.config.Languages) == nil
+			}), complete
+		}
 		j, err := a.store.Find(args[0])
-		if err != nil || j.State != job.NeedsInput && j.State != job.Parked {
+		if err != nil || j.State != job.NeedsInput && j.State != job.Parked && identify.Reopen(j, a.config.Languages) != nil {
 			return nil, complete
 		}
 		kind := identify.QuestionKind(j)

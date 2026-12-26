@@ -54,7 +54,8 @@ Movies and shows, first match wins:
 
 If a movie is there in several versions, such as the theatrical and the director's cut, all
 are ripped and doener asks which one to keep (or all, or `keep 0, 2=Director's Cut`). The
-others are deleted from staging once the movie is published.
+others are deleted from staging once the movie is published. `doener answer <job>` lets you
+change your mind about versions and languages until the encoding starts.
 
 All audio and subtitle languages are kept. With audio in more than four languages
 (`max_audio`), doener asks which to keep; the answer also counts for further discs of the

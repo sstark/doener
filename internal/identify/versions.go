@@ -1,11 +1,14 @@
 package identify
 
 import (
+	"cmp"
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 	"time"
 
+	"git.home/seb/doener/internal/config"
 	"git.home/seb/doener/internal/job"
 )
 
@@ -61,6 +64,7 @@ func askVersions(j *job.Job, id *job.Identity) *job.Question {
 func keepVersions(j *job.Job, id *job.Identity, keep []job.Version) {
 	kept := false
 	for _, f := range versionTitles(j, id) {
+		old := id.Items[f.Title]
 		item := job.Item{Role: job.RoleDrop}
 		if i := slices.IndexFunc(keep, func(v job.Version) bool { return v.Title == f.Title }); i >= 0 {
 			item = job.Item{Role: job.RoleVersion, Title: keep[i].Name}
@@ -69,8 +73,40 @@ func keepVersions(j *job.Job, id *job.Identity, keep []job.Version) {
 			}
 			kept = true
 		}
+		item.Version = cmp.Or(old.Version, old.Title)
 		id.Items[f.Title] = item
 	}
+}
+
+// Reopen asks again about versions and languages, as long as nothing was done
+// with the answer. If that isn't possible, the job is left as it was.
+func Reopen(j *job.Job, c config.Languages) error {
+	switch {
+	case j.State != job.Ready || j.Kind != job.Video || j.Identity == nil:
+		return fmt.Errorf("job %s has no open question (it is %s)", j.ID, j.State)
+	case j.Started || j.Progress != "":
+		return fmt.Errorf("it is too late to change the answer for job %s, the encoding has started; see: doener undo --help", j.ID)
+	}
+	next, id := *j, *j.Identity
+	next.Decision.Versions, next.Decision.Languages, id.Languages = nil, nil, nil
+	id.Items = maps.Clone(id.Items)
+	files := versionTitles(j, &id)
+	best := assignMovie(files, id.Runtime)
+	for _, f := range files {
+		item := job.Item{Role: job.RoleVersion, Title: id.Items[f.Title].Version}
+		if best[f.Title].Role == job.RoleMain {
+			item.Role = job.RoleMain
+		}
+		id.Items[f.Title] = item
+	}
+	q := followUp(&next, &id, c)
+	if q == nil {
+		return fmt.Errorf("there is nothing to choose for job %s", j.ID)
+	}
+	next.Identity, next.Question, next.State = &id, q, job.NeedsInput
+	next.Error, next.Attempts, next.RetryAt = "", 0, time.Time{}
+	*j = next
+	return nil
 }
 
 // parseVersions understands "0, 2=Director's Cut".

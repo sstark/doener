@@ -93,8 +93,10 @@ func note(j *job.Job) string {
 	case j.Question != nil:
 		first, _, _ := strings.Cut(j.Question.Text, "\n")
 		return first
-	case j.Progress == "" && len(j.Warnings) > 0:
-		return "warning: " + j.Warnings[0]
+	case j.Progress == "":
+		if w := j.OpenWarnings(); len(w) > 0 {
+			return "warning: " + w[0]
+		}
 	}
 	return j.Progress
 }
@@ -131,7 +133,7 @@ func (a *app) show(j *job.Job) {
 	if j.Error != "" {
 		fmt.Println("error:", j.Error)
 	}
-	for _, w := range j.Warnings {
+	for _, w := range j.OpenWarnings() {
 		fmt.Println("warning:", w)
 	}
 	a.files(j)
@@ -212,6 +214,18 @@ func (a *app) answer(args []string) error {
 			}
 			a.hint()
 			return nil
+		}
+		if j.State == job.Ready {
+			if j, err = a.store.Update(j.ID, func(j *job.Job) error {
+				if err := identify.Reopen(j, a.config.Languages); err != nil {
+					return err
+				}
+				j.Logf("asked again")
+				return nil
+			}); err != nil {
+				return err
+			}
+			fmt.Println("Your earlier answer is withdrawn. The job waits until you answer again.")
 		}
 		jobs = append(jobs, j)
 	} else {

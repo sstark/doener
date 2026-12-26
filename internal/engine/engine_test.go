@@ -248,6 +248,58 @@ func TestOneVersion(t *testing.T) {
 	}
 }
 
+func TestChangeAnswer(t *testing.T) {
+	f := setup(t)
+	f.disc("DUNE", 40, 52)
+	f.rip()
+	j := f.work()
+	f.want(j, job.NeedsInput)
+	first := j.Question
+	if _, err := f.e.Store.Update(j.ID, func(j *job.Job) error {
+		j.Warnings = []string{"title 0: audio language de is missing", "title 1 is incomplete", "other"}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	stale := f.get(j.ID)
+	f.answer(j.ID, "keep 1=Long")
+	f.want(f.get(j.ID), job.Ready)
+	if w := f.get(j.ID).OpenWarnings(); strings.Join(w, ", ") != "title 1 is incomplete, other" {
+		t.Error(w)
+	}
+	if _, err := identify.Answer(f.e.Store, f.e.Config.Languages, j.ID, "keep 7"); err == nil {
+		t.Error("accepted a title that isn't there")
+	}
+	f.want(f.get(j.ID), job.Ready) // the old answer still counts
+
+	// Asked again, while the engine still has the job in its list.
+	stale.State = job.Ready
+	j, err := f.e.Store.Update(j.ID, func(j *job.Job) error { return identify.Reopen(j, f.e.Config.Languages) })
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(j.Question.Choices) != 3 || j.Question.Choices[0].Label != first.Choices[0].Label || len(j.OpenWarnings()) != 3 {
+		t.Errorf("%+v", j)
+	}
+	if err := f.e.prepare(context.Background(), stale); err != nil {
+		t.Fatal(err)
+	}
+	f.want(f.work(), job.NeedsInput)
+
+	f.answer(j.ID, "2")
+	f.answer(j.ID, "1") // directly
+	f.e.Config.Library.AutoPublish = false
+	j = f.work()
+	f.want(j, job.Prepared)
+	if j.Identity.Items[0].Role != job.RoleMain || j.Identity.Items[1].Role != job.RoleDrop {
+		t.Errorf("%+v", j.Identity.Items)
+	}
+	j.State = job.Ready // as after a failed encoding
+	if err := identify.Reopen(j, f.e.Config.Languages); err == nil || !strings.Contains(err.Error(), "too late") {
+		t.Error(err)
+	}
+}
+
 func TestShow(t *testing.T) {
 	f := setup(t)
 	f.disc("THE_KNICK_S1_D1", 60, 30, 30, 5)

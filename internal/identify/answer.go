@@ -231,13 +231,16 @@ func parseEpisodes(j *job.Job, text string) (map[int][]int, error) {
 }
 
 // Answer stores the user's answer. The job then goes back to the queue, or it
-// has another question that follows from the answer.
+// has another question that follows from the answer. An earlier answer about
+// versions or languages can be replaced until the encoding starts.
 func Answer(s *job.Store, c config.Languages, id, text string) (*job.Job, error) {
 	return s.Update(id, func(j *job.Job) error {
 		switch j.State {
 		case job.NeedsInput, job.Parked:
 		default:
-			return fmt.Errorf("job %s has no open question (it is %s)", j.ID, j.State)
+			if err := Reopen(j, c); err != nil {
+				return err
+			}
 		}
 		d, err := Parse(j, text)
 		if err != nil {

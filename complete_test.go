@@ -33,6 +33,10 @@ func TestCompletion(t *testing.T) {
 	langs := add(job.Job{Kind: job.Video, State: job.NeedsInput, Identity: movie("Dune"), Files: file,
 		Question: &job.Question{Kind: job.AskLanguages, Text: "Which?", Choices: []job.Choice{{Label: "Keep German"}, {Label: "Keep all"}}}})
 
+	versions := add(job.Job{Kind: job.Video, State: job.Ready, Files: []job.File{{Title: 1}, {Title: 2}},
+		Identity: &job.Identity{Type: "movie", Title: "Brazil", Year: 1985, Items: map[int]job.Item{1: {Role: job.RoleDrop}, 2: {Role: job.RoleMain}}}})
+	started := add(job.Job{Kind: job.Video, State: job.Ready, Label: "ALIEN", Started: true, Files: file})
+
 	complete := func(args ...string) (values []string, text string) {
 		var out bytes.Buffer
 		root := rootCommand()
@@ -52,14 +56,16 @@ func TestCompletion(t *testing.T) {
 		return values, text
 	}
 	for _, c := range []struct{ args, want string }{
-		{"show|", langs + " " + ripping + " " + ready + " " + done},
+		{"show|", started + " " + versions + " " + langs + " " + ripping + " " + ready + " " + done},
 		{"show|" + done + "|", ""},
 		{"publish|", ready},
 		{"undo|", done},
-		{"extras|", langs + " " + ready + " " + done},
-		{"mitalles|", langs + " " + ready + " " + done},
-		{"retry|", langs + " " + ready},
-		{"answer|", langs},
+		{"extras|", versions + " " + langs + " " + ready + " " + done},
+		{"mitalles|", versions + " " + langs + " " + ready + " " + done},
+		{"retry|", started + " " + versions + " " + langs + " " + ready},
+		{"answer|", versions + " " + langs},
+		{"answer|" + versions + "|", "1 2 3 all keep search movie park"},
+		{"answer|" + started + "|", ""},
 		{"answer|" + langs + "|", "1 2 all keep park"},
 		{"answer|" + langs + "|keep|", "de en"},
 		{"answer|" + langs + "|keep|de|", "en"},

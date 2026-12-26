@@ -127,6 +127,7 @@ func rootCommand() *cobra.Command {
 	add("jobs", &cobra.Command{Use: "questions", Short: "Show the open questions", Args: cobra.NoArgs},
 		func(a *app, _ *cobra.Command, _ []string) error { return a.questions() })
 	answer := add("jobs", &cobra.Command{Use: "answer [job [answer]]", Short: "Answer questions, interactively if no answer is given",
+		Long:              "Answer questions, interactively if no answer is given.\n\nWhich versions and languages of a video to keep can be changed until its encoding\nstarts: doener answer <job> asks again.",
 		ValidArgsFunction: completeAnswer(&path)},
 		func(a *app, _ *cobra.Command, args []string) error { return a.answer(args) })
 	answer.Flags().SetInterspersed(false) // the answer is free text

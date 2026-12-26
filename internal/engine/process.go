@@ -190,6 +190,18 @@ func exists(path string) bool {
 // prepare encodes, tags and gets the artwork. Everything stays in the staging
 // area; the library is not even looked at.
 func (e *Engine) prepare(ctx context.Context, j *job.Job) error {
+	// From here on the answers are final. They may have changed since the
+	// list of jobs was read.
+	ready := false
+	j, err := e.Store.Update(j.ID, func(j *job.Job) error {
+		if ready = j.State == job.Ready; ready {
+			j.Started = true
+		}
+		return nil
+	})
+	if err != nil || !ready {
+		return err
+	}
 	cover := ""
 	if j.Kind == job.Music {
 		cover = e.cover(ctx, j)
@@ -555,6 +567,7 @@ func Undo(s *job.Store, c config.Library, id string) (*job.Job, error) {
 		}
 		j.Question = &job.Question{Kind: kind, Text: text, Asked: time.Now()}
 		j.State, j.Identity, j.Decision, j.Error, j.Publish = job.NeedsInput, nil, job.Decision{}, "", false
+		j.Started = false
 		j.Logf("taken back from the library")
 		return nil
 	})
