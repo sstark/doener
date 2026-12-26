@@ -4,7 +4,7 @@ import (
 	"cmp"
 	"math"
 
-	"git.home/seb/doener/internal/job"
+	"github.com/sstark/doener/internal/job"
 )
 
 // Extras returns the titles that are nothing but extras of a movie, judging by

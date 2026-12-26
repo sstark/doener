@@ -1,4 +1,4 @@
-module git.home/seb/doener
+module github.com/sstark/doener
 
 go 1.27.4
 

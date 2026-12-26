@@ -70,10 +70,11 @@ track_name = "{{.AlbumArtist}}/{{.Album}}/{{if gt .Discs 1}}{{.Disc}}-{{end}}{{p
 [languages]
 # The audio languages you want. The original language of the movie or show is
 # always one of them.
-usual = ["de", "en"]
-# Keep only these and remove other audio. Everything is kept if none of them is
-# on the disc, or if the original language isn't known. Subtitles are all kept.
-only_usual = true
+usual = ["en"]
+# true = keep only these and remove other audio. Even then, everything is kept if
+# none of them is on the disc, or if the original language isn't known. Subtitles
+# are all kept.
+only_usual = false
 # If that doesn't settle it and there is audio in more than this many languages,
 # you are asked which to keep. 0 = never ask.
 max_audio = 4
@@ -101,8 +102,9 @@ url = "https://webservice.fanart.tv/v3"
 [musicbrainz]
 url = "https://musicbrainz.org/ws/2"
 cover_art_url = "https://coverartarchive.org"
-# Preferred release countries when one disc matches several editions.
-countries = ["DE", "XE", "GB", "US"]
+# Preferred release countries when one disc matches several editions, e.g.
+# ["DE", "XE", "GB", "US"]; XE is Europe. Empty = the oldest edition.
+countries = []
 
 [gnudb]
 # Successor of freedb. It demands an e-mail address and gets to see it, so this
@@ -120,7 +122,7 @@ url = "https://api.acoustid.org/v2/lookup"
 [ai]
 # Local Ollama server, asked only if databases and disc order don't settle it.
 # It reads the subtitles, so the model must be able to see images.
-enabled = true
+enabled = false
 url = "http://localhost:11434"
 model = "qwen3-vl:8b-instruct"
 # Pictures shown to the model for titles without subtitles.

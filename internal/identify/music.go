@@ -12,10 +12,10 @@ import (
 	"strconv"
 	"strings"
 
-	"git.home/seb/doener/internal/cdda"
-	"git.home/seb/doener/internal/httpx"
-	"git.home/seb/doener/internal/job"
-	"git.home/seb/doener/internal/musicbrainz"
+	"github.com/sstark/doener/internal/cdda"
+	"github.com/sstark/doener/internal/httpx"
+	"github.com/sstark/doener/internal/job"
+	"github.com/sstark/doener/internal/musicbrainz"
 )
 
 // music identifies an audio CD. In this order:

@@ -4,10 +4,10 @@ import (
 	"strings"
 	"testing"
 
-	"git.home/seb/doener/internal/config"
-	"git.home/seb/doener/internal/discdb"
-	"git.home/seb/doener/internal/job"
-	"git.home/seb/doener/internal/wikidata"
+	"github.com/sstark/doener/internal/config"
+	"github.com/sstark/doener/internal/discdb"
+	"github.com/sstark/doener/internal/job"
+	"github.com/sstark/doener/internal/wikidata"
 )
 
 // variants is a Blu-ray with the same video twice, in these languages.

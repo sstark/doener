@@ -4,8 +4,8 @@ import (
 	"reflect"
 	"testing"
 
-	"git.home/seb/doener/internal/job"
-	"git.home/seb/doener/internal/tmdb"
+	"github.com/sstark/doener/internal/job"
+	"github.com/sstark/doener/internal/tmdb"
 )
 
 func TestParseLabel(t *testing.T) {

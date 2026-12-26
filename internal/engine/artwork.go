@@ -10,9 +10,9 @@ import (
 	"slices"
 	"strings"
 
-	"git.home/seb/doener/internal/config"
-	"git.home/seb/doener/internal/job"
-	"git.home/seb/doener/internal/library"
+	"github.com/sstark/doener/internal/config"
+	"github.com/sstark/doener/internal/job"
+	"github.com/sstark/doener/internal/library"
 )
 
 // MusicBrainz' special purpose artist, which has no meaningful pictures.

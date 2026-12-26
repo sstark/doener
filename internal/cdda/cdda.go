@@ -13,8 +13,8 @@ import (
 	"strings"
 	"time"
 
-	"git.home/seb/doener/internal/drive"
-	"git.home/seb/doener/internal/job"
+	"github.com/sstark/doener/internal/drive"
+	"github.com/sstark/doener/internal/job"
 )
 
 const (

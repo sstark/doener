@@ -7,8 +7,8 @@ import (
 	"testing"
 	"time"
 
-	"git.home/seb/doener/internal/config"
-	"git.home/seb/doener/internal/job"
+	"github.com/sstark/doener/internal/config"
+	"github.com/sstark/doener/internal/job"
 )
 
 func TestPopup(t *testing.T) {

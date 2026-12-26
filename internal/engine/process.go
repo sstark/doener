@@ -14,11 +14,11 @@ import (
 	"sync"
 	"time"
 
-	"git.home/seb/doener/internal/config"
-	"git.home/seb/doener/internal/identify"
-	"git.home/seb/doener/internal/job"
-	"git.home/seb/doener/internal/library"
-	"git.home/seb/doener/internal/media"
+	"github.com/sstark/doener/internal/config"
+	"github.com/sstark/doener/internal/identify"
+	"github.com/sstark/doener/internal/job"
+	"github.com/sstark/doener/internal/library"
+	"github.com/sstark/doener/internal/media"
 )
 
 // stage is a kind of work. Those in different lanes run side by side, so that

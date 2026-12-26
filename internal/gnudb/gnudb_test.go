@@ -3,7 +3,7 @@ package gnudb
 import (
 	"testing"
 
-	"git.home/seb/doener/internal/job"
+	"github.com/sstark/doener/internal/job"
 )
 
 func TestDiscID(t *testing.T) {

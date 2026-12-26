@@ -16,12 +16,12 @@ import (
 	"strings"
 	"time"
 
-	"git.home/seb/doener/internal/cdda"
-	"git.home/seb/doener/internal/drive"
-	"git.home/seb/doener/internal/identify"
-	"git.home/seb/doener/internal/job"
-	"git.home/seb/doener/internal/makemkv"
-	"git.home/seb/doener/internal/media"
+	"github.com/sstark/doener/internal/cdda"
+	"github.com/sstark/doener/internal/drive"
+	"github.com/sstark/doener/internal/identify"
+	"github.com/sstark/doener/internal/job"
+	"github.com/sstark/doener/internal/makemkv"
+	"github.com/sstark/doener/internal/media"
 )
 
 // rip archives the disc in dev. It returns false if it should be tried again

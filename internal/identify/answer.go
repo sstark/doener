@@ -9,8 +9,8 @@ import (
 	"strings"
 	"time"
 
-	"git.home/seb/doener/internal/config"
-	"git.home/seb/doener/internal/job"
+	"github.com/sstark/doener/internal/config"
+	"github.com/sstark/doener/internal/job"
 )
 
 // Help explains the possible answers to a kind of question.

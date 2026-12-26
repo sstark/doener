@@ -10,8 +10,8 @@ import (
 	"strconv"
 	"strings"
 
-	"git.home/seb/doener/internal/job"
-	"git.home/seb/doener/internal/musicbrainz"
+	"github.com/sstark/doener/internal/job"
+	"github.com/sstark/doener/internal/musicbrainz"
 )
 
 // Albums and movies that come on several discs. Every disc is a job of its

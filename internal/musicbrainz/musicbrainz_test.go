@@ -5,7 +5,7 @@ import (
 	"os"
 	"testing"
 
-	"git.home/seb/doener/internal/job"
+	"github.com/sstark/doener/internal/job"
 )
 
 // TestLive asks the real service: DOENER_LIVE=1 go test ./internal/musicbrainz

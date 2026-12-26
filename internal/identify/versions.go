@@ -11,10 +11,10 @@ import (
 	"strings"
 	"time"
 
-	"git.home/seb/doener/internal/config"
-	"git.home/seb/doener/internal/job"
-	"git.home/seb/doener/internal/media"
-	"git.home/seb/doener/internal/wikidata"
+	"github.com/sstark/doener/internal/config"
+	"github.com/sstark/doener/internal/job"
+	"github.com/sstark/doener/internal/media"
+	"github.com/sstark/doener/internal/wikidata"
 )
 
 // versionTitles returns the titles that are versions of the movie.

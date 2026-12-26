@@ -11,9 +11,9 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"git.home/seb/doener/internal/config"
-	"git.home/seb/doener/internal/engine"
-	"git.home/seb/doener/internal/job"
+	"github.com/sstark/doener/internal/config"
+	"github.com/sstark/doener/internal/engine"
+	"github.com/sstark/doener/internal/job"
 )
 
 func newApp(path string) (*app, error) {

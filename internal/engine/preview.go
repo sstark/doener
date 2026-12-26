@@ -10,9 +10,9 @@ import (
 	"path/filepath"
 	"slices"
 
-	"git.home/seb/doener/internal/job"
-	"git.home/seb/doener/internal/media"
-	"git.home/seb/doener/internal/termimg"
+	"github.com/sstark/doener/internal/job"
+	"github.com/sstark/doener/internal/media"
+	"github.com/sstark/doener/internal/termimg"
 )
 
 const previewDir = "preview"

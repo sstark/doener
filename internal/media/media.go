@@ -17,7 +17,7 @@ import (
 	"strconv"
 	"strings"
 
-	"git.home/seb/doener/internal/job"
+	"github.com/sstark/doener/internal/job"
 )
 
 type Stream struct {

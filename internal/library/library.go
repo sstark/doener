@@ -13,8 +13,8 @@ import (
 	"unicode"
 	"unicode/utf8"
 
-	"git.home/seb/doener/internal/config"
-	"git.home/seb/doener/internal/job"
+	"github.com/sstark/doener/internal/config"
+	"github.com/sstark/doener/internal/job"
 )
 
 var special = strings.NewReplacer(": ", " - ", ":", "-", "/", "-", "\\", "-", "?", "", "*", "", "\"", "'", "<", "", ">", "", "|", "-")

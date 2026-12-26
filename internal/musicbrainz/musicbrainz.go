@@ -11,8 +11,8 @@ import (
 	"strings"
 	"time"
 
-	"git.home/seb/doener/internal/httpx"
-	"git.home/seb/doener/internal/job"
+	"github.com/sstark/doener/internal/httpx"
+	"github.com/sstark/doener/internal/job"
 )
 
 type Client struct {

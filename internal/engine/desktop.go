@@ -10,7 +10,7 @@ import (
 	"strings"
 	"time"
 
-	"git.home/seb/doener/internal/job"
+	"github.com/sstark/doener/internal/job"
 )
 
 // isService reports whether systemd started this very process. A child of a

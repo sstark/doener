@@ -16,7 +16,7 @@ import (
 	"strings"
 	"time"
 
-	"git.home/seb/doener/internal/httpx"
+	"github.com/sstark/doener/internal/httpx"
 )
 
 type Client struct{ URL string }

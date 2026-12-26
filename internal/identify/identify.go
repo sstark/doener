@@ -9,16 +9,16 @@ import (
 	"path/filepath"
 	"time"
 
-	"git.home/seb/doener/internal/acoustid"
-	"git.home/seb/doener/internal/config"
-	"git.home/seb/doener/internal/discdb"
-	"git.home/seb/doener/internal/gnudb"
-	"git.home/seb/doener/internal/job"
-	"git.home/seb/doener/internal/llm"
-	"git.home/seb/doener/internal/media"
-	"git.home/seb/doener/internal/musicbrainz"
-	"git.home/seb/doener/internal/tmdb"
-	"git.home/seb/doener/internal/wikidata"
+	"github.com/sstark/doener/internal/acoustid"
+	"github.com/sstark/doener/internal/config"
+	"github.com/sstark/doener/internal/discdb"
+	"github.com/sstark/doener/internal/gnudb"
+	"github.com/sstark/doener/internal/job"
+	"github.com/sstark/doener/internal/llm"
+	"github.com/sstark/doener/internal/media"
+	"github.com/sstark/doener/internal/musicbrainz"
+	"github.com/sstark/doener/internal/tmdb"
+	"github.com/sstark/doener/internal/wikidata"
 )
 
 type Identifier struct {

@@ -4,7 +4,7 @@ import (
 	"reflect"
 	"testing"
 
-	"git.home/seb/doener/internal/job"
+	"github.com/sstark/doener/internal/job"
 )
 
 func TestExtras(t *testing.T) {

@@ -13,14 +13,43 @@ for the tray to open, put in the next one. Questions are collected and can be
 answered at any time.
 
 ```
-doener config init     # then edit the file, see the comments in it
-doener doctor          # checks tools, drive, keys and directories
 doener run             # the loop
 doener status          # what is going on, from another terminal
 doener answer          # answer what has piled up
 ```
 
 `doener help` lists the rest, e.g. `undo` for a disc that was filed wrongly.
+
+## Getting started
+
+You need Linux and an optical drive. For UHD discs, the drive has to be one that MakeMKV
+can read them with.
+
+1. **Install the tools**: [MakeMKV](https://www.makemkv.com) (`makemkvcon`),
+   [HandBrake](https://handbrake.fr) (`HandBrakeCLI`), cdparanoia, ffmpeg, flac, eject and
+   `fpcalc` (Chromaprint). `notify-send` is for popups. The Nix package brings all but the
+   first two.
+2. **Install doener**: `go build` in a clone of this repository, or with Nix, see
+   [home-manager](#home-manager).
+3. **Create the configuration**: `doener config init` writes it to
+   `~/.config/doener/config.toml`. It is a copy of
+   [example.toml](internal/config/example.toml), which explains every setting and shows its
+   default. You only need to keep what you change.
+4. **Get a free [TMDB key](https://www.themoviedb.org/settings/api)** and enter it, see
+   [Keys](#keys). Without it you have to identify movies and shows by hand.
+5. **Look at these settings**, the defaults may not fit:
+   - `[library]`: where movies, shows and music go. Create the directories yourself.
+   - `staging_dir`: needs a lot of space, up to 100 GB for a UHD
+   - `[languages]`: `usual` are the languages you want. With `only_usual = true`, other
+     audio is removed, except the original language.
+   - `[tmdb]` `language`: of the titles
+   - `[musicbrainz]` `countries`: which edition of an album is preferred
+   - `[encode]` `encoder`: the default needs an NVIDIA card. Use e.g. `x265_10bit` without
+     one (and an `encoder_preset` that fits), or `enabled = false` to keep the full size.
+   - `[ai]`: optional, helps with episodes. `enabled = true` needs [Ollama](https://ollama.com)
+     with the model.
+6. **Check it**: `doener doctor` looks for tools, drive, keys and directories.
+7. **Start it**: `doener run`, and put in a disc.
 
 ## Stages
 
@@ -48,7 +77,7 @@ Movies and shows, first match wins:
 2. [TMDB](https://www.themoviedb.org), by label and running time
 3. for episodes: episode lengths in TheDiscDB, then the order on the disc if the first
    episode is known and the running times don't contradict, then running times alone
-4. a local AI (Ollama) reads the subtitles and compares them with the summaries. It is
+4. if enabled, a local AI (Ollama) reads the subtitles and compares them with the summaries. It is
    asked five times with shuffled options, because it sounds sure even when it guesses
 5. you
 
@@ -61,10 +90,11 @@ are ripped and doener asks which one to keep (or all, or `keep 0, 2=Director's C
 others are deleted from staging once the movie is published. `doener answer <job>` lets you
 change your mind about versions and languages until the encoding starts.
 
-Of the audio, German, English (`usual`) and the original language are kept, and all
-subtitles. Everything is kept if none of these is on the disc; if the original language isn't
-known and there are more than four (`max_audio`), doener asks. The answer also counts for
-further discs of the same show. `only_usual = false` keeps all languages. It warns if a language on the disc didn't make it into the file.
+All audio languages and subtitles are kept. If there is audio in more than four languages
+(`max_audio`), doener asks which to keep; the answer also counts for further discs of the same
+show. With `only_usual = true`, only your `usual` languages and the original one are kept,
+without asking. Everything is still kept if none of these is on the disc. doener warns if a
+language on the disc didn't make it into the file.
 
 Audio CDs: MusicBrainz disc ID, CD-Text, GnuDB (only with your e-mail address), AcoustID
 (from 2027 on only with a key), then you. Hits other than by disc ID need matching track lengths.
@@ -138,7 +168,7 @@ Each can be read from a file (`*_file` settings), which suits sops.
 ## home-manager
 
 ```nix
-# flake.nix: inputs.doener.url = "git+ssh://git@git/seb/doener.git";
+# flake.nix: inputs.doener.url = "github:sstark/doener";
 # modules:   doener.homeManagerModules.default
 { config, ... }:
 {
@@ -182,6 +212,12 @@ makemkvcon and HandBrakeCLI come from the PATH; see the `package` option for nix
 `go test ./...` runs everything against a fake makemkvcon and fake web services; it needs
 ffmpeg, flac and HandBrakeCLI. `DOENER_LIVE=1` adds queries to the real services. After
 changing dependencies, update `vendorHash` in `nix/package.nix`.
+
+## Credits
+
+This product uses the TMDB API but is not endorsed or certified by
+[TMDB](https://www.themoviedb.org). Further data and pictures come from TheDiscDB, Wikidata,
+fanart.tv, MusicBrainz, the Cover Art Archive, GnuDB and AcoustID.
 
 ## License
 

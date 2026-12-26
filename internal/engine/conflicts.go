@@ -9,10 +9,10 @@ import (
 	"strconv"
 	"time"
 
-	"git.home/seb/doener/internal/config"
-	"git.home/seb/doener/internal/identify"
-	"git.home/seb/doener/internal/job"
-	"git.home/seb/doener/internal/library"
+	"github.com/sstark/doener/internal/config"
+	"github.com/sstark/doener/internal/identify"
+	"github.com/sstark/doener/internal/job"
+	"github.com/sstark/doener/internal/library"
 )
 
 // ours returns every library file that doener itself put there.

@@ -14,14 +14,14 @@ import (
 	"text/tabwriter"
 	"time"
 
-	"git.home/seb/doener/internal/config"
-	"git.home/seb/doener/internal/drive"
-	"git.home/seb/doener/internal/engine"
-	"git.home/seb/doener/internal/identify"
-	"git.home/seb/doener/internal/job"
-	"git.home/seb/doener/internal/library"
-	"git.home/seb/doener/internal/llm"
-	"git.home/seb/doener/internal/termimg"
+	"github.com/sstark/doener/internal/config"
+	"github.com/sstark/doener/internal/drive"
+	"github.com/sstark/doener/internal/engine"
+	"github.com/sstark/doener/internal/identify"
+	"github.com/sstark/doener/internal/job"
+	"github.com/sstark/doener/internal/library"
+	"github.com/sstark/doener/internal/llm"
+	"github.com/sstark/doener/internal/termimg"
 )
 
 func main() {

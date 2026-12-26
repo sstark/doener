@@ -13,7 +13,7 @@ import (
 	"strings"
 	"time"
 
-	"git.home/seb/doener/internal/httpx"
+	"github.com/sstark/doener/internal/httpx"
 )
 
 // projectKey identifies doener, not its user, and is not a secret.

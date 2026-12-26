@@ -8,9 +8,9 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"git.home/seb/doener/internal/identify"
-	"git.home/seb/doener/internal/job"
-	"git.home/seb/doener/internal/media"
+	"github.com/sstark/doener/internal/identify"
+	"github.com/sstark/doener/internal/job"
+	"github.com/sstark/doener/internal/media"
 )
 
 // Completion only reads the job files: no drives, no network, no locks.

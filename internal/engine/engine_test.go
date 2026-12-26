@@ -13,10 +13,10 @@ import (
 	"testing"
 	"time"
 
-	"git.home/seb/doener/internal/config"
-	"git.home/seb/doener/internal/identify"
-	"git.home/seb/doener/internal/job"
-	"git.home/seb/doener/internal/makemkv"
+	"github.com/sstark/doener/internal/config"
+	"github.com/sstark/doener/internal/identify"
+	"github.com/sstark/doener/internal/job"
+	"github.com/sstark/doener/internal/makemkv"
 )
 
 // services fakes TMDB, fanart.tv, MusicBrainz and the Cover Art Archive.
@@ -96,6 +96,7 @@ func setup(t *testing.T) *fixture {
 	c.Encode.Enabled = false
 	c.Library.MovieExtras = true
 	c.AI.Enabled = false
+	c.Languages.Usual, c.Languages.OnlyUsual = []string{"de", "en"}, true
 	c.Identify.TheDiscDB, c.Identify.Wikidata = "", ""
 	c.Identify.TrustDiscOrder = false
 	c.AcoustID.URL = ""

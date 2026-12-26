@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"git.home/seb/doener/internal/job"
+	"github.com/sstark/doener/internal/job"
 )
 
 func TestCompletion(t *testing.T) {

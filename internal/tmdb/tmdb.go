@@ -11,7 +11,7 @@ import (
 	"strings"
 	"time"
 
-	"git.home/seb/doener/internal/httpx"
+	"github.com/sstark/doener/internal/httpx"
 )
 
 // ErrNoKey means that TMDB is not configured.

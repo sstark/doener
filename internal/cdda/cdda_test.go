@@ -3,8 +3,8 @@ package cdda
 import (
 	"testing"
 
-	"git.home/seb/doener/internal/drive"
-	"git.home/seb/doener/internal/job"
+	"github.com/sstark/doener/internal/drive"
+	"github.com/sstark/doener/internal/job"
 )
 
 func TestDiscID(t *testing.T) {

@@ -12,10 +12,10 @@ import (
 	"slices"
 	"strings"
 
-	"git.home/seb/doener/internal/discdb"
-	"git.home/seb/doener/internal/httpx"
-	"git.home/seb/doener/internal/job"
-	"git.home/seb/doener/internal/tmdb"
+	"github.com/sstark/doener/internal/discdb"
+	"github.com/sstark/doener/internal/httpx"
+	"github.com/sstark/doener/internal/job"
+	"github.com/sstark/doener/internal/tmdb"
 )
 
 // PAL discs run faster than the original film.

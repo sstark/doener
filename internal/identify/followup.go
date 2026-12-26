@@ -7,9 +7,9 @@ import (
 	"slices"
 	"strings"
 
-	"git.home/seb/doener/internal/config"
-	"git.home/seb/doener/internal/job"
-	"git.home/seb/doener/internal/media"
+	"github.com/sstark/doener/internal/config"
+	"github.com/sstark/doener/internal/job"
+	"github.com/sstark/doener/internal/media"
 )
 
 // followUp applies what the user said about the details and asks what is left to decide once the work itself is known: which
