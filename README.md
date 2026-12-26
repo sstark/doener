@@ -29,7 +29,7 @@ can read them with.
    [HandBrake](https://handbrake.fr) (`HandBrakeCLI`), cdparanoia, ffmpeg, flac, eject and
    `fpcalc` (Chromaprint). `notify-send` is for popups. The Nix package brings all but the
    first two.
-2. **Install doener**: `go build` in a clone of this repository, or with Nix, see
+2. **Install doener**: `make` in a clone of this repository, or with Nix, see
    [home-manager](#home-manager).
 3. **Create the configuration**: `doener config init` writes it to
    `~/.config/doener/config.toml`. It is a copy of
@@ -220,6 +220,11 @@ makemkvcon and HandBrakeCLI come from the PATH; see the `package` option for nix
 `go test ./...` runs everything against a fake makemkvcon and fake web services; it needs
 ffmpeg, flac and HandBrakeCLI. `DOENER_LIVE=1` adds queries to the real services. After
 changing dependencies, update `vendorHash` in `nix/package.nix`.
+
+To make a release, raise `version` in `nix/package.nix` (nothing else contains it) and
+commit. `make tag` tags the commit, `make dist` runs the tests and puts static binaries and
+their checksums into `dist/`. Both only work locally; pushing the tag and uploading the files
+is up to you.
 
 ## Credits
 

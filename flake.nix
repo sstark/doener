@@ -14,7 +14,10 @@
         in
         {
             packages = forAll (pkgs: {
-                default = pkgs.callPackage ./nix/package.nix { };
+                default = pkgs.callPackage ./nix/package.nix {
+                    # A flake knows its commit, but not the tag
+                    rev = self.shortRev or self.dirtyShortRev or "";
+                };
             });
 
             homeManagerModules.default = import ./nix/home-manager.nix self;

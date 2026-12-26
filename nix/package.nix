@@ -16,9 +16,12 @@
     handbrake ? null,
     withMakemkv ? false,
     withHandbrake ? false,
+    # Commit, shown by "doener version"
+    rev ? "",
 }:
-buildGoModule {
+buildGoModule (finalAttrs: {
     pname = "doener";
+    # The only place with the version; the Makefile reads it, too.
     version = "0.1.0";
 
     src = lib.fileset.toSource {
@@ -31,6 +34,11 @@ buildGoModule {
         ];
     };
     vendorHash = "sha256-DxxaIAznR672cnD6gSZGS9fCS0qMW30OaDR7TQg/EIE=";
+
+    ldflags = [
+        "-X github.com/sstark/doener/internal/version.number=${finalAttrs.version}"
+        "-X github.com/sstark/doener/internal/version.commit=${rev}"
+    ];
 
     nativeBuildInputs = [
         installShellFiles
@@ -73,4 +81,4 @@ buildGoModule {
         mainProgram = "doener";
         platforms = lib.platforms.linux;
     };
-}
+})

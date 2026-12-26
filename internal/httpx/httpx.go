@@ -12,11 +12,13 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/sstark/doener/internal/version"
 )
 
 // UserAgent tells the services whom to contact, as MusicBrainz and Wikimedia
 // demand.
-const UserAgent = "doener/0.1 (https://github.com/sstark/doener)"
+var UserAgent = "doener/" + version.Number() + " (https://github.com/sstark/doener)"
 
 // ErrNotFound is a 404 from the service.
 var ErrNotFound = errors.New("not found")

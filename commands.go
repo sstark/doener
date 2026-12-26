@@ -14,6 +14,7 @@ import (
 	"github.com/sstark/doener/internal/config"
 	"github.com/sstark/doener/internal/engine"
 	"github.com/sstark/doener/internal/job"
+	"github.com/sstark/doener/internal/version"
 )
 
 func newApp(path string) (*app, error) {
@@ -152,6 +153,8 @@ func rootCommand() *cobra.Command {
 			defer stop()
 			return a.doctor(ctx)
 		})
+	root.AddCommand(&cobra.Command{Use: "version", Short: "Print the version", GroupID: "setup", Args: cobra.NoArgs, ValidArgsFunction: cobra.NoFileCompletions,
+		Run: func(*cobra.Command, []string) { fmt.Println("doener", version.String()) }})
 	configPath := func() string {
 		if path != "" {
 			return path

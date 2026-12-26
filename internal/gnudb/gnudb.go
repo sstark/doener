@@ -14,6 +14,7 @@ import (
 
 	"github.com/sstark/doener/internal/httpx"
 	"github.com/sstark/doener/internal/job"
+	"github.com/sstark/doener/internal/version"
 )
 
 type Client struct {
@@ -45,7 +46,7 @@ func discID(t *job.TOC) string {
 func (c *Client) command(ctx context.Context, cmd string) ([]string, error) {
 	user, host, _ := strings.Cut(c.email, "@")
 	b, err := c.http.Get(ctx, c.url+"?"+url.Values{"cmd": {cmd}, "proto": {"6"},
-		"hello": {user + " " + host + " doener 0.1"}}.Encode(), nil)
+		"hello": {user + " " + host + " doener " + version.Number()}}.Encode(), nil)
 	if err != nil {
 		return nil, err
 	}
