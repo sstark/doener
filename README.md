@@ -29,8 +29,9 @@ can read them with.
    [HandBrake](https://handbrake.fr) (`HandBrakeCLI`), cdparanoia, ffmpeg, flac, eject and
    `fpcalc` (Chromaprint). `notify-send` is for popups. The Nix package brings all but the
    first two.
-2. **Install doener**: `make` in a clone of this repository, or with Nix, see
-   [home-manager](#home-manager).
+2. **Install doener**: download the binary from
+   [Releases](https://github.com/sstark/doener/releases) and put it into your `PATH`. With
+   Nix, see [home-manager](#home-manager).
 3. **Create the configuration**: `doener config init` writes it to
    `~/.config/doener/config.toml`. It is a copy of
    [example.toml](internal/config/example.toml), which explains every setting and shows its
