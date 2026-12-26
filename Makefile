@@ -17,7 +17,7 @@ test:
 # Tags the current commit, only locally.
 tag:
 	@test -z "$$(git status --porcelain)" || { echo "commit your changes first"; exit 1; }
-	git tag -a 'v$(VERSION)' -m 'doener $(VERSION)'
+	git tag -s -a 'v$(VERSION)' -m 'doener $(VERSION)'
 
 check-tag:
 	@test -z "$$(git status --porcelain)" || { echo "commit your changes first"; exit 1; }
