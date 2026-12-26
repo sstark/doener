@@ -518,11 +518,15 @@ func (a *app) doctor(ctx context.Context) error {
 		err = errors.New("missing; movies and shows have to be entered by hand")
 	}
 	check("TMDB key", err)
-	key, err = a.config.Fanart.Key()
-	if err == nil && key == "" {
-		fmt.Println("- personal fanart.tv key: none, so new pictures are available later")
-	} else {
+	if key, err := a.config.Fanart.Key(); a.config.Fanart.URL != "" && (err != nil || key != "") {
 		check("personal fanart.tv key", err)
+	}
+	now := time.Now()
+	if a.config.AcoustID.URL != "" {
+		key, _ := a.config.AcoustID.Key()
+		if err := checkAcoustIDKey(a.config, now); err != nil || key != "" {
+			check("AcoustID key", err)
+		}
 	}
 	if f := a.config.MakeMKV.KeyFile; f != "" {
 		_, err := config.ReadSecret(f)
@@ -538,6 +542,13 @@ func (a *app) doctor(ctx context.Context) error {
 	}
 	if a.config.AI.Enabled {
 		check("AI model "+a.config.AI.Model, (&llm.Client{URL: a.config.AI.URL, Model: a.config.AI.Model}).Check(ctx))
+	}
+	optional := unused(a.config, now)
+	if len(optional) > 0 || isTerminal(os.Stdout) {
+		fmt.Println("\nOptional:")
+	}
+	for _, o := range optional {
+		fmt.Println("-", o)
 	}
 	if isTerminal(os.Stdout) {
 		if t, err := termimg.Detect(os.Stdout); err != nil {

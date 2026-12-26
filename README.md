@@ -54,7 +54,8 @@ can read them with.
      one (and an `encoder_preset` that fits), or `enabled = false` to keep the full size.
    - `[ai]`: optional, helps with episodes. `enabled = true` needs [Ollama](https://ollama.com)
      with the model.
-6. **Check it**: `doener doctor` looks for tools, drive, keys and directories.
+6. **Check it**: `doener doctor` looks for tools, drive, keys and directories, and lists
+   optional features that are not in use.
 7. **Start it**: `doener run`, and put in a disc.
 
 ### Running as a service
