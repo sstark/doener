@@ -137,6 +137,12 @@ Audio CDs: MusicBrainz disc ID, CD-Text, GnuDB (only with your e-mail address), 
 
 CDs are always stored as FLAC.
 
+## Pictures
+
+`doener answer` and `doener questions` show movie and season posters, album covers and frames
+of the titles above the list, with the numbers of the choices. This works in Ghostty and kitty;
+inside tmux it needs `set -g allow-passthrough on`. Everywhere else there is just the list.
+
 ## Notifications
 
 As a systemd service, doener shows open questions as popups on the desktop

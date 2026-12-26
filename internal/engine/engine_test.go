@@ -17,6 +17,7 @@ import (
 	"github.com/sstark/doener/internal/identify"
 	"github.com/sstark/doener/internal/job"
 	"github.com/sstark/doener/internal/makemkv"
+	"github.com/sstark/doener/internal/musicbrainz"
 )
 
 // services fakes TMDB, fanart.tv, MusicBrainz and the Cover Art Archive.
@@ -847,5 +848,36 @@ func TestSideBySide(t *testing.T) {
 	time.Sleep(2 * poll)
 	if b, _ := os.ReadFile(f.dir + "/started"); string(b) != "x\n" || state(two) != job.Ready {
 		t.Errorf("%q %s", b, state(two))
+	}
+}
+
+func TestCovers(t *testing.T) {
+	f := setup(t)
+	mux := http.NewServeMux()
+	for path, body := range map[string]string{"/release/single/front-250": "single", "/release-group/gd/front-250": "double"} {
+		mux.HandleFunc(path, func(w http.ResponseWriter, _ *http.Request) { fmt.Fprint(w, body) })
+	}
+	srv := httptest.NewServer(mux)
+	defer srv.Close()
+	f.e.ID.MB = musicbrainz.New(f.e.Config.MusicBrainz.URL, srv.URL)
+	j := f.cd("set1", nil)
+	f.want(f.work(), job.NeedsInput)
+	j = f.get(j.ID)
+	// The second release has no cover of its own, so it gets that of the album.
+	for i, want := range []string{"single", "double"} {
+		if b, err := os.ReadFile(ChoicePreview(j, i+1)); string(b) != want {
+			t.Errorf("choice %d (%s): %q %v", i+1, j.Question.Choices[i].Label, b, err)
+		}
+	}
+}
+
+func TestAskSeason(t *testing.T) {
+	f := setup(t)
+	f.disc("THE_KNICK", 30, 30, 30)
+	f.rip()
+	j := f.work()
+	f.want(j, job.NeedsInput)
+	if q := j.Question; q.Kind != job.AskSeason || len(q.Choices) != 2 {
+		t.Errorf("%+v", q)
 	}
 }

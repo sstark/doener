@@ -139,6 +139,18 @@ func (c *Client) Release(ctx context.Context, id string) (*Release, error) {
 	return &r, err
 }
 
+// Thumbnails returns the URLs of small front covers: of the very release, and
+// of the album in general. Either may not exist.
+func (c *Client) Thumbnails(r Release) (release, album string) {
+	if r.ID != "" {
+		release = fmt.Sprintf("%s/release/%s/front-250", c.coverURL, url.PathEscape(r.ID))
+	}
+	if r.Group.ID != "" {
+		album = fmt.Sprintf("%s/release-group/%s/front-250", c.coverURL, url.PathEscape(r.Group.ID))
+	}
+	return release, album
+}
+
 // Cover returns the front cover, or nil if there is none.
 func (c *Client) Cover(ctx context.Context, id string) ([]byte, error) {
 	b, err := c.http.Get(ctx, fmt.Sprintf("%s/release/%s/front-1200", c.coverURL, url.PathEscape(id)), nil)

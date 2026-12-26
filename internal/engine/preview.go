@@ -3,13 +3,17 @@ package engine
 import (
 	"cmp"
 	"context"
+	"errors"
 	"fmt"
 	"image/jpeg"
 	"log"
 	"os"
 	"path/filepath"
 	"slices"
+	"sync"
+	"time"
 
+	"github.com/sstark/doener/internal/httpx"
 	"github.com/sstark/doener/internal/job"
 	"github.com/sstark/doener/internal/media"
 	"github.com/sstark/doener/internal/termimg"
@@ -29,13 +33,18 @@ func ChoicePreview(j *job.Job, choice int) string {
 // preview prepares pictures for a question, so that they are there when the
 // user gets around to answering. They are optional.
 func (e *Engine) preview(ctx context.Context, j *job.Job, q *job.Question) {
-	if j.Kind != job.Video {
-		return
-	}
 	if err := os.MkdirAll(filepath.Join(j.Dir, previewDir), 0o755); err != nil {
 		log.Print(err)
 		return
 	}
+	if j.Kind == job.Video {
+		strips(ctx, j)
+	}
+	e.choicePreviews(ctx, j, q)
+}
+
+// strips saves some frames of the longest titles.
+func strips(ctx context.Context, j *job.Job) {
 	longest := slices.SortedFunc(slices.Values(j.Files), func(a, b job.File) int { return cmp.Compare(b.Seconds, a.Seconds) })
 	for _, f := range longest[:min(len(longest), 10)] {
 		path := TitlePreview(j, f.Title)
@@ -51,20 +60,39 @@ func (e *Engine) preview(ctx context.Context, j *job.Job, q *job.Question) {
 			log.Printf("%s: preview: %v", j.ID, err)
 		}
 	}
+}
+
+// choicePreviews downloads the posters or covers of the choices. The question
+// waits for them, but not for long.
+func (e *Engine) choicePreviews(ctx context.Context, j *job.Job, q *job.Question) {
+	ctx, cancel := context.WithTimeout(ctx, time.Minute)
+	defer cancel()
+	slots := make(chan struct{}, 6)
+	var wg sync.WaitGroup
 	for i, c := range q.Choices {
 		path := ChoicePreview(j, i+1)
 		os.Remove(path) // of an earlier question
-		if c.Image == "" {
-			continue
-		}
-		img, err := e.images.Get(ctx, c.Image, nil)
-		if err == nil {
-			err = os.WriteFile(path, img, 0o644)
-		}
-		if err != nil {
-			log.Printf("%s: poster: %v", j.ID, err)
-		}
+		wg.Go(func() {
+			slots <- struct{}{}
+			defer func() { <-slots }()
+			for _, url := range []string{c.Image, c.AltImage} {
+				if url == "" {
+					continue
+				}
+				img, err := e.images.Get(ctx, url, nil)
+				if err == nil {
+					err = os.WriteFile(path, img, 0o644)
+				}
+				if err == nil {
+					return
+				}
+				if !errors.Is(err, httpx.ErrNotFound) { // many albums have no cover
+					log.Printf("%s: picture of choice %d: %v", j.ID, i+1, err)
+				}
+			}
+		})
 	}
+	wg.Wait()
 }
 
 func saveStrip(path string, frames [][]byte) error {

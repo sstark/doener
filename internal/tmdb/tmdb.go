@@ -40,9 +40,11 @@ type Work struct {
 	Year     int
 	Overview string
 	Runtime  int    // minutes, movies only, 0 = unknown
-	Seasons  []int  // shows only
+	Seasons  []int  // shows only, and not in search results
 	Poster   string // URL
 	Language string // original language, short code
+
+	SeasonPosters map[int]string // URLs, by season
 }
 
 type Episode struct {
@@ -65,16 +67,21 @@ type raw struct {
 	Language      string `json:"original_language"`
 	PosterPath    string `json:"poster_path"`
 	Seasons       []struct {
-		Number int `json:"season_number"`
+		Number     int    `json:"season_number"`
+		PosterPath string `json:"poster_path"`
 	} `json:"seasons"`
+}
+
+func poster(path string) string {
+	if path == "" {
+		return ""
+	}
+	return "https://image.tmdb.org/t/p/w342" + path
 }
 
 func (r raw) work(tv bool) Work {
 	w := Work{ID: r.ID, TV: tv, Title: r.Title, Original: r.OriginalTitle, Overview: r.Overview,
-		Runtime: r.Runtime, Language: r.Language}
-	if r.PosterPath != "" {
-		w.Poster = "https://image.tmdb.org/t/p/w342" + r.PosterPath
-	}
+		Runtime: r.Runtime, Language: r.Language, Poster: poster(r.PosterPath), SeasonPosters: map[int]string{}}
 	date := r.ReleaseDate
 	if tv {
 		w.Title, w.Original, date = r.Name, r.OriginalName, r.FirstAirDate
@@ -84,6 +91,7 @@ func (r raw) work(tv bool) Work {
 	}
 	for _, s := range r.Seasons {
 		w.Seasons = append(w.Seasons, s.Number)
+		w.SeasonPosters[s.Number] = poster(s.PosterPath)
 	}
 	return w
 }

@@ -3,6 +3,8 @@ package main
 
 import (
 	"bufio"
+	"bytes"
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -10,6 +12,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"text/tabwriter"
 	"time"
@@ -163,27 +166,79 @@ func printQuestion(q *job.Question) {
 	}
 }
 
-// pictures shows previews of the titles and the posters of the choices.
+// pictures shows what helps with the question of a job: frames of the titles,
+// and the posters or covers of the choices.
 func (a *app) pictures(j *job.Job) {
-	if !isTerminal(os.Stdout) || !termimg.Supported() {
+	t := termimg.Detect(os.Stdout)
+	if t == nil {
 		return
 	}
-	show := func(caption, path string, rows int) {
-		if b, err := os.ReadFile(path); err == nil {
-			fmt.Println(caption)
-			if err := termimg.Show(os.Stdout, b, rows); err != nil {
-				fmt.Println(err)
+	print := func(p []termimg.Picture, rows int) {
+		if err := t.Grid(os.Stdout, p, rows); err != nil {
+			fmt.Println(err)
+		}
+	}
+	print(titlePictures(j), 6)
+	rows := 10
+	if j.Question != nil && len(j.Question.Choices) > 12 {
+		rows = 7
+	}
+	print(choicePictures(j), rows)
+}
+
+// titlePictures returns frames of the titles that the question is about.
+func titlePictures(j *job.Job) (out []termimg.Picture) {
+	files := slices.Clone(j.Files)
+	numbers := map[int]int{} // of the choices, by title
+	switch identify.QuestionKind(j) {
+	case job.AskLanguages, job.AskExists:
+		return nil // it is clear what it is
+	case job.AskVersions:
+		for i, c := range j.Question.Choices {
+			if v := c.Decision.Versions; len(v) == 1 {
+				numbers[v[0].Title] = i + 1
 			}
 		}
+		files = slices.DeleteFunc(files, func(f job.File) bool { return numbers[f.Title] == 0 })
+	case job.AskWork, job.AskSeason:
+		// A few are enough to recognize it.
+		slices.SortStableFunc(files, func(a, b job.File) int { return cmp.Compare(b.Seconds, a.Seconds) })
+		files = files[:min(len(files), 3)]
 	}
-	for _, f := range j.Files {
-		show(fmt.Sprintf("title %d, %s", f.Title, duration(f.Seconds)), engine.TitlePreview(j, f.Title), 6)
-	}
-	if j.Question != nil {
-		for i, c := range j.Question.Choices {
-			show(fmt.Sprintf("%d) %s", i+1, c.Label), engine.ChoicePreview(j, i+1), 12)
+	for _, f := range files {
+		if b, err := os.ReadFile(engine.TitlePreview(j, f.Title)); err == nil {
+			caption := fmt.Sprintf("title %d, %s", f.Title, duration(f.Seconds))
+			if n := numbers[f.Title]; n > 0 {
+				caption = fmt.Sprintf("%d) %s", n, caption)
+			}
+			out = append(out, termimg.Picture{Data: b, Caption: caption})
 		}
 	}
+	return out
+}
+
+// choicePictures returns the posters or covers of the choices. Choices with the
+// same picture, such as editions of an album, share it.
+func choicePictures(j *job.Job) (out []termimg.Picture) {
+	if j.Question == nil {
+		return nil
+	}
+	for i, c := range j.Question.Choices {
+		if c.Image == "" && c.AltImage == "" {
+			continue // a file would be from an earlier question
+		}
+		b, err := os.ReadFile(engine.ChoicePreview(j, i+1))
+		if err != nil {
+			continue
+		}
+		caption := fmt.Sprintf("%d)", i+1)
+		if k := slices.IndexFunc(out, func(p termimg.Picture) bool { return bytes.Equal(p.Data, b) }); k >= 0 {
+			out[k].Caption += " " + caption
+			continue
+		}
+		out = append(out, termimg.Picture{Data: b, Caption: caption})
+	}
+	return out
 }
 
 func (a *app) open() ([]*job.Job, error) {
@@ -205,6 +260,7 @@ func (a *app) questions() error {
 	for _, j := range jobs {
 		fmt.Printf("── %s  %s\n", j.ID, j.Name())
 		a.files(j)
+		a.pictures(j)
 		printQuestion(j.Question)
 		fmt.Println()
 	}
@@ -282,6 +338,7 @@ func (a *app) answer(args []string) error {
 			answered = true
 			if next.State == job.NeedsInput { // one more thing
 				j = next
+				a.pictures(j)
 				printQuestion(j.Question)
 				continue
 			}

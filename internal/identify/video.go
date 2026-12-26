@@ -410,6 +410,13 @@ func (x *Identifier) show(ctx context.Context, j *job.Job, l Label, work tmdb.Wo
 	case l.Season > 0 && (len(work.Seasons) == 0 || slices.Contains(work.Seasons, l.Season)):
 		id.Season = l.Season
 	default:
+		if len(work.Seasons) == 0 && work.ID != 0 { // straight from the search
+			w, err := x.TMDB.Get(ctx, true, work.ID)
+			if err != nil {
+				return nil, nil, err
+			}
+			work = w
+		}
 		var regular []int
 		for _, s := range work.Seasons {
 			if s > 0 {
@@ -422,7 +429,7 @@ func (x *Identifier) show(ctx context.Context, j *job.Job, l Label, work tmdb.Wo
 		}
 		var choices []job.Choice
 		for _, s := range regular {
-			choices = append(choices, job.Choice{Label: fmt.Sprintf("Season %d", s), Decision: job.Decision{Season: &s}})
+			choices = append(choices, job.Choice{Label: fmt.Sprintf("Season %d", s), Image: work.SeasonPosters[s], Decision: job.Decision{Season: &s}})
 		}
 		return nil, ask(job.AskSeason, fmt.Sprintf("Which season of %s is this?", work.Title), choices...), nil
 	}

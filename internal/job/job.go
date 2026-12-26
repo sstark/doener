@@ -244,7 +244,8 @@ type Question struct {
 
 type Choice struct {
 	Label    string   `json:"label"`
-	Image    string   `json:"image,omitempty"` // URL of a poster
+	Image    string   `json:"image,omitempty"`     // URL of a poster or cover
+	AltImage string   `json:"alt_image,omitempty"` // if there is no Image
 	Decision Decision `json:"decision"`
 }
 

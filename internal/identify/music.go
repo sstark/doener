@@ -50,7 +50,7 @@ func (x *Identifier) music(ctx context.Context, j *job.Job) (*job.Identity, *job
 		if len(found) == 0 {
 			return nil, ask(job.AskRelease, fmt.Sprintf("Which album is this? Nothing with %d tracks found for %q.", len(j.TOC.Offsets), d.Query)), nil
 		}
-		return nil, ask(job.AskRelease, "Which album is this?", releaseChoices(found)...), nil
+		return nil, ask(job.AskRelease, "Which album is this?", x.releaseChoices(found)...), nil
 	}
 
 	accept := func(r musicbrainz.Release, source string) (*job.Identity, *job.Question, error) {
@@ -74,7 +74,7 @@ func (x *Identifier) music(ctx context.Context, j *job.Job) (*job.Identity, *job
 		if fit := fitting(found, j.CDText); len(fit) > 0 && sameAlbum(fit) {
 			return accept(fit[0], "disc ID and CD-Text")
 		}
-		return nil, ask(job.AskRelease, "Which album is this? Its disc ID belongs to several albums.", releaseChoices(found)...), nil
+		return nil, ask(job.AskRelease, "Which album is this? Its disc ID belongs to several albums.", x.releaseChoices(found)...), nil
 	}
 
 	// From here on every hit has to have matching track lengths.
@@ -146,7 +146,7 @@ func (x *Identifier) music(ctx context.Context, j *job.Job) (*job.Identity, *job
 	if len(unique) > 0 {
 		text = "Which album is this? The disc ID is unknown, but these may fit."
 	}
-	return nil, ask(job.AskRelease, text, append(texts, releaseChoices(unique)...)...), nil
+	return nil, ask(job.AskRelease, text, append(texts, x.releaseChoices(unique)...)...), nil
 }
 
 func sameAlbum(r []musicbrainz.Release) bool {
@@ -268,7 +268,7 @@ func textAlbum(j *job.Job, t *job.CDText, source string) *job.Identity {
 	return id
 }
 
-func releaseChoices(found []musicbrainz.Release) []job.Choice {
+func (x *Identifier) releaseChoices(found []musicbrainz.Release) []job.Choice {
 	var out []job.Choice
 	for _, r := range found[:min(len(found), 12)] {
 		label := fmt.Sprintf("%s - %s", r.Artist, r.Title)
@@ -276,7 +276,8 @@ func releaseChoices(found []musicbrainz.Release) []job.Choice {
 			label += " [" + r.Disambiguation + "]"
 		}
 		label += fmt.Sprintf(" (%s %s)", cmp.Or(r.Date, "????"), r.Country)
-		out = append(out, job.Choice{Label: label, Decision: job.Decision{Type: "music", ReleaseID: r.ID}})
+		cover, album := x.MB.Thumbnails(r)
+		out = append(out, job.Choice{Label: label, Image: cover, AltImage: album, Decision: job.Decision{Type: "music", ReleaseID: r.ID}})
 	}
 	return out
 }
