@@ -263,6 +263,9 @@ makemkvcon and HandBrakeCLI come from the PATH; see the `package` option for nix
   that is untested. If you have several, choose one with `drives`.
 - There is only a command line. A graphical frontend would have to be a separate project.
 - Without Nix, doener and the tools it needs have to be installed by hand.
+- There is no manual tagger interface. If your CD is missing, enter it yourself on
+  musicbrainz.org and give doener the release URL in the answer dialog.
+  This will help everyone in the long run.
 
 ## Development
 
