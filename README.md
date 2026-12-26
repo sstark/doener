@@ -52,6 +52,24 @@ can read them with.
 6. **Check it**: `doener doctor` looks for tools, drive, keys and directories.
 7. **Start it**: `doener run`, and put in a disc.
 
+### Running as a service
+
+To have doener wait for discs whenever you are logged in, use the example
+[contrib/doener.service](contrib/doener.service). It expects the binary in `~/.local/bin`;
+change `ExecStart` if yours is somewhere else. With home-manager you don't need it, the
+module has its own.
+
+```
+mkdir -p ~/.config/systemd/user
+cp contrib/doener.service ~/.config/systemd/user/
+systemctl --user daemon-reload
+systemctl --user enable --now doener
+```
+
+`journalctl --user -u doener` shows the log. To keep it running while you are logged out,
+use `loginctl enable-linger`. After an update, run `systemctl --user restart doener`, but not
+while a disc is being ripped or encoded.
+
 ## Stages
 
 | State | What happens | Where |
@@ -240,8 +258,7 @@ changing dependencies, update `vendorHash` in `nix/package.nix`.
 
 To make a release, raise `version` in `nix/package.nix` (nothing else contains it) and
 commit. `make tag` tags the commit, `make dist` runs the tests and puts static binaries and
-their checksums into `dist/`. Both only work locally; pushing the tag and uploading the files
-is up to you.
+their checksums into `dist/`. Both only work locally.
 
 ## Credits
 

@@ -1,0 +1,16 @@
+# Example of a systemd user service, see "Running as a service" in the README.
+# The home-manager module brings its own.
+[Unit]
+Description=doener disc archiver
+
+[Service]
+# Where the binary is; %h is your home directory
+ExecStart=%h/.local/bin/doener run
+# If tools such as makemkvcon are somewhere else
+#Environment=PATH=%h/.local/bin:/usr/local/bin:/usr/bin:/bin
+Restart=on-failure
+RestartSec=60
+Nice=10
+
+[Install]
+WantedBy=default.target
