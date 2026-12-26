@@ -14,14 +14,16 @@ eject = true
 # Eject discs that were archived before instead of ripping them again.
 skip_duplicates = true
 
-# Don't start a rip that would leave less free space than this in staging_dir.
+# Don't start a rip that would leave less free space than this in staging_dir, and
+# warn if there is less at any time, e.g. because of an encoding or other programs.
 min_free_gb = 20
 
 # Run on events; "event" and "message" are appended as arguments. Events:
 # swap (insert next disc), question, done, error.
 # Example: ["notify-send", "-a", "doener"]
 notify_command = []
-# Show new questions as a popup on the desktop when running as a systemd service.
+# Show new questions, and when space is running out, as a popup on the desktop
+# when running as a systemd service.
 # Independent of notify_command. Uses notify-send.
 desktop_notifications = true
 

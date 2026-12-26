@@ -104,7 +104,7 @@ CDs are always stored as FLAC.
 ## Notifications
 
 As a systemd service, doener shows open questions as popups on the desktop
-(`desktop_notifications`). For everything else, such as "ready for the next disc" on your
+(`desktop_notifications`), and warns if the staging area has less than `min_free_gb` left. For everything else, such as "ready for the next disc" on your
 phone, `notify_command` runs any program on every event.
 
 ## Shell completion

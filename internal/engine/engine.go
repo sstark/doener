@@ -36,6 +36,7 @@ type Engine struct {
 	ID     *identify.Identifier
 	MKV    *makemkv.Client
 	Art    *fanart.Client // nil = no artwork
+	alerts chan string    // for the desktop
 	images httpx.Client
 	Force  bool // rip duplicates too
 }
@@ -71,7 +72,7 @@ func New(c *config.Config, s *job.Store) (*Engine, error) {
 	if c.AI.Enabled {
 		x.AI = &llm.Client{URL: c.AI.URL, Model: c.AI.Model}
 	}
-	return &Engine{Config: c, Store: s, ID: x, Art: fanart.New(c.Fanart.URL, fanartKey, c.TMDB.Language), MKV: &makemkv.Client{
+	return &Engine{alerts: make(chan string, 10), Config: c, Store: s, ID: x, Art: fanart.New(c.Fanart.URL, fanartKey, c.TMDB.Language), MKV: &makemkv.Client{
 		Command: c.MakeMKV.Command, MinLength: c.MakeMKV.MinLength,
 		Stall: time.Duration(c.MakeMKV.StallMinutes) * time.Minute,
 	}}, nil
@@ -159,6 +160,9 @@ func (e *Engine) Run(ctx context.Context, once bool) error {
 		}
 	}
 
+	space, stop := context.WithCancel(ctx)
+	defer stop()
+	go e.watchSpace(space)
 	if e.Config.DesktopNotifications && isService() {
 		popups, stop := context.WithCancel(ctx)
 		defer stop()
@@ -184,6 +188,9 @@ func (e *Engine) Process(ctx context.Context) error {
 		return err
 	}
 	defer release()
+	space, stop := context.WithCancel(ctx)
+	defer stop()
+	go e.watchSpace(space)
 	e.drain(ctx)
 	return nil
 }
@@ -248,7 +255,7 @@ func (e *Engine) waitForSpace(ctx context.Context, dev string, need int64) bool 
 			return true
 		}
 		if !told {
-			e.notify("error", "not enough space in %s: %d GB needed, %d GB free. Waiting.", e.Config.StagingDir, need>>30, free>>30)
+			e.alert("not enough space in %s: %d GB needed, %d GB free. Waiting.", e.Config.StagingDir, need>>30, free>>30)
 			told = true
 		}
 		sleep(ctx, 30*time.Second)
@@ -257,6 +264,40 @@ func (e *Engine) waitForSpace(ctx context.Context, dev string, need int64) bool 
 		}
 	}
 	return false
+}
+
+// watchSpace warns when the space runs out during a rip or an encoding, or
+// because of other programs.
+func (e *Engine) watchSpace(ctx context.Context) {
+	for low := false; ctx.Err() == nil; sleep(ctx, 30*time.Second) {
+		low = e.checkSpace(low)
+	}
+}
+
+// checkSpace warns once, and again only after there was clearly enough space.
+func (e *Engine) checkSpace(low bool) bool {
+	free, err := e.free()
+	limit := int64(e.Config.MinFreeGB) << 30
+	switch {
+	case err != nil: // waitForSpace reports it
+	case !low && free < limit:
+		e.alert("space is running out in %s: only %.1f GB free", e.Config.StagingDir, float64(free)/(1<<30))
+		return true
+	case low && free >= limit+limit/10:
+		log.Printf("enough space again in %s: %d GB free", e.Config.StagingDir, free>>30)
+		return false
+	}
+	return low
+}
+
+// alert is an error that also shows up on the desktop.
+func (e *Engine) alert(format string, args ...any) {
+	msg := fmt.Sprintf(format, args...)
+	select {
+	case e.alerts <- msg:
+	default: // nobody shows them
+	}
+	e.notify("error", "%s", msg)
 }
 
 // free returns the free space in the staging area.

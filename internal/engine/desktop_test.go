@@ -63,6 +63,46 @@ func TestPopup(t *testing.T) {
 	}
 }
 
+func TestSpace(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("PATH", dir+":"+os.Getenv("PATH"))
+	install := func(script string) {
+		if err := os.WriteFile(dir+"/notify-send", []byte("#!/bin/sh\n"+script), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	c := &config.Config{StagingDir: dir, NotifyCommand: []string{"sh", "-c", `echo "$1" >>` + dir + "/events", "sh"}}
+	e := &Engine{Config: c, alerts: make(chan string, 10)}
+	low := e.checkSpace(false)
+	if low || len(e.alerts) != 0 {
+		t.Error("warned without a limit")
+	}
+	c.MinFreeGB = 1 << 30
+	for range 3 {
+		low = e.checkSpace(low)
+	}
+	if b, _ := os.ReadFile(dir + "/events"); !low || len(e.alerts) != 1 || string(b) != "error\n" {
+		t.Errorf("%v %d %q", low, len(e.alerts), b)
+	}
+	next := ""
+	install("exit 1") // the desktop isn't there yet
+	if err := e.popupAlerts(t.Context(), &next); err == nil || next == "" {
+		t.Error("lost", err)
+	}
+	install(`echo "$@" >>` + dir + "/out")
+	if err := e.popupAlerts(t.Context(), &next); err != nil || next != "" {
+		t.Error(err, next)
+	}
+	b, _ := os.ReadFile(dir + "/out")
+	if s := string(b); strings.Count(s, "\n") != 1 || !strings.Contains(s, "--urgency=critical") || !strings.Contains(s, "running out in "+dir) {
+		t.Errorf("%q", s)
+	}
+	c.MinFreeGB = 0
+	if e.checkSpace(low) {
+		t.Error("still low")
+	}
+}
+
 func TestIsService(t *testing.T) {
 	t.Setenv("SYSTEMD_EXEC_PID", "1") // inherited
 	if isService() {
