@@ -169,8 +169,8 @@ func printQuestion(q *job.Question) {
 // pictures shows what helps with the question of a job: frames of the titles,
 // and the posters or covers of the choices.
 func (a *app) pictures(j *job.Job) {
-	t := termimg.Detect(os.Stdout)
-	if t == nil {
+	t, err := termimg.Detect(os.Stdout)
+	if err != nil {
 		return
 	}
 	print := func(p []termimg.Picture, rows int) {
@@ -538,6 +538,13 @@ func (a *app) doctor(ctx context.Context) error {
 	}
 	if a.config.AI.Enabled {
 		check("AI model "+a.config.AI.Model, (&llm.Client{URL: a.config.AI.URL, Model: a.config.AI.Model}).Check(ctx))
+	}
+	if isTerminal(os.Stdout) {
+		if t, err := termimg.Detect(os.Stdout); err != nil {
+			fmt.Println("- pictures: none,", err)
+		} else if err := t.Grid(os.Stdout, []termimg.Picture{{Data: logoPicture, Caption: "- pictures: they work if you see the logo here"}}, 6); err != nil {
+			check("pictures", err)
+		}
 	}
 	if bad > 0 {
 		return fmt.Errorf("%d problems", bad)

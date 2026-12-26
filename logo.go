@@ -1,6 +1,7 @@
 package main
 
 import (
+	_ "embed"
 	"os"
 	"regexp"
 	"strings"
@@ -15,6 +16,11 @@ const logo = "" +
 	"  \x1b[38;5;166m▜███▛ \x1b[0m\n" +
 	"   \x1b[38;5;208m▜█▛ \x1b[0m\n" +
 	"    \x1b[38;5;252m┃ \x1b[0m\n"
+
+// logoPicture is assets/doener.svg as a picture.
+//
+//go:embed assets/doener.png
+var logoPicture []byte
 
 var escapes = regexp.MustCompile(`\x1b\[[0-9;]*m`)
 

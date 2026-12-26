@@ -6,6 +6,7 @@ package termimg
 import (
 	"bytes"
 	"encoding/base64"
+	"errors"
 	"fmt"
 	"image"
 	"image/color"
@@ -30,12 +31,12 @@ type Terminal struct {
 	tmux         bool
 }
 
-// Detect returns the terminal behind a file, or nil if it is none or doesn't
-// support pictures.
-func Detect(f *os.File) *Terminal {
+// Detect returns the terminal behind a file, or an error that tells why it
+// can't show pictures.
+func Detect(f *os.File) (*Terminal, error) {
 	size, err := unix.IoctlGetWinsize(int(f.Fd()), unix.TIOCGWINSZ)
 	if err != nil {
-		return nil
+		return nil, errors.New("this is no terminal")
 	}
 	t := &Terminal{cols: 80, cellW: 10, cellH: 20}
 	if size.Col > 0 {
@@ -44,19 +45,37 @@ func Detect(f *os.File) *Terminal {
 	if size.Col > 0 && size.Row > 0 && size.Xpixel >= size.Col && size.Ypixel >= size.Row {
 		t.cellW, t.cellH = int(size.Xpixel/size.Col), int(size.Ypixel/size.Row)
 	}
-	term := os.Getenv("TERM")
 	if os.Getenv("TMUX") != "" {
-		out, err := exec.Command("tmux", "display-message", "-p", "-t", os.Getenv("TMUX_PANE"), "#{allow-passthrough} #{client_termname}").Output()
-		passthrough, client, _ := strings.Cut(strings.TrimSpace(string(out)), " ")
-		if err != nil || passthrough != "on" && passthrough != "all" {
-			return nil
+		// $TERM is the one of tmux itself here. What counts is the terminal around
+		// it: its $TERM, and what it says it is, which tmux has asked already.
+		out, err := exec.Command("tmux", "display-message", "-p", "-t", os.Getenv("TMUX_PANE"), "#{allow-passthrough} #{client_termname} #{client_termtype}").Output()
+		if err != nil {
+			return nil, fmt.Errorf("asking tmux for the terminal: %w", err)
 		}
-		term, t.tmux = client, true
+		passthrough, outer, _ := strings.Cut(strings.TrimSpace(string(out)), " ")
+		if !supported(outer) {
+			return nil, errUnsupported
+		}
+		if passthrough != "on" && passthrough != "all" {
+			return nil, errors.New("tmux needs: set -g allow-passthrough on")
+		}
+		t.tmux = true
+		return t, nil
 	}
-	if !strings.Contains(term, "ghostty") && !strings.Contains(term, "kitty") {
-		return nil
+	// $TERM is often a generic one, for example with ssh, so ask the terminal too.
+	if term := os.Getenv("TERM"); !supported(term) && (term == "" || term == "dumb" || term == "linux" || !supported(terminalVersion())) {
+		return nil, errUnsupported
 	}
-	return t
+	return t, nil
+}
+
+var errUnsupported = errors.New("only in Ghostty and kitty")
+
+// supported tells if the name of a terminal is one that can show pictures.
+// Asking for the kitty graphics protocol instead isn't enough, because others
+// have it without the placeholder characters.
+func supported(name string) bool {
+	return strings.Contains(name, "ghostty") || strings.Contains(name, "kitty")
 }
 
 // Picture is a JPEG or PNG file with a line of text above it.
