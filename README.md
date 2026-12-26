@@ -21,6 +21,10 @@ dependencies. The log output is tidy, the TUI is simple but feature-rich enough 
 task. Doener can be easily upgraded without leaving a mess on your system. Yet, special care
 is taken for proper feature selection, tagging, cover art and naming.
 
+### Basic Workflow
+
+https://github.com/user-attachments/assets/80801e33-6b1e-44be-80c5-b68ea2466fd3
+
 ## Getting started
 
 You need Linux and an optical drive. For UHD discs, the drive has to be one that MakeMKV
