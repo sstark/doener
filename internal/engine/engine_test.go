@@ -16,6 +16,7 @@ import (
 	"git.home/seb/doener/internal/config"
 	"git.home/seb/doener/internal/identify"
 	"git.home/seb/doener/internal/job"
+	"git.home/seb/doener/internal/makemkv"
 )
 
 // services fakes TMDB, fanart.tv, MusicBrainz and the Cover Art Archive.
@@ -695,6 +696,35 @@ esac
 	}
 	if calls, _ := os.ReadFile(src + "/calls"); strings.Contains(string(calls), "backup") {
 		t.Errorf("%s", calls)
+	}
+}
+
+func TestMatchTitles(t *testing.T) {
+	title := func(id int, source string, audio ...string) makemkv.Title {
+		return makemkv.Title{ID: id, Seconds: 10143, Segments: "1", Chapters: 20, Source: source, Audio: audio}
+	}
+	for name, c := range map[string]struct {
+		wanted, local []makemkv.Title
+		want          string
+	}{
+		"playlist":   {[]makemkv.Title{title(1, "a.mpls"), title(2, "b.mpls")}, []makemkv.Title{title(1, "b.mpls"), title(2, "a.mpls")}, "2 1"},
+		"languages":  {[]makemkv.Title{title(1, "", "ger"), title(2, "", "jpn")}, []makemkv.Title{title(1, "", "jpn"), title(2, "", "ger")}, "2 1"},
+		"one of two": {[]makemkv.Title{title(2, "", "ger")}, []makemkv.Title{title(1, "", "jpn"), title(2, "", "ger")}, "2"},
+		// The first one must not take what fits the second one better.
+		"best first": {[]makemkv.Title{title(1, "", "fre"), title(2, "", "ger")}, []makemkv.Title{title(1, "", "ger"), title(2, "", "jpn")}, "2 1"},
+		"missing":    {[]makemkv.Title{title(1, ""), title(2, "")}, []makemkv.Title{title(1, "")}, "the copy of the disc has no title 2"},
+	} {
+		var got []string
+		found, err := matchTitles(c.wanted, c.local)
+		if err != nil {
+			got = append(got, err.Error())
+		}
+		for _, t := range found {
+			got = append(got, fmt.Sprint(t.ID))
+		}
+		if s := strings.Join(got, " "); s != c.want {
+			t.Errorf("%s: %s, want %s", name, s, c.want)
+		}
 	}
 }
 

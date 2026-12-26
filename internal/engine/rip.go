@@ -264,17 +264,15 @@ func (e *Engine) ripCopy(ctx context.Context, j *job.Job, source string, discSiz
 		return nil, nil, nil, fmt.Errorf("the copy of the disc: %w", err)
 	}
 	// The copy should have the same titles, but better make sure.
+	same, err := matchTitles(wanted, local.Titles)
+	if err != nil {
+		return nil, nil, nil, err
+	}
 	var ids []int
 	wanted = slices.Clone(wanted)
-	for i, w := range wanted {
-		k := slices.IndexFunc(local.Titles, func(t makemkv.Title) bool {
-			return !slices.Contains(ids, t.ID) && t.Seconds == w.Seconds && t.Segments == w.Segments && t.Chapters == w.Chapters
-		})
-		if k < 0 {
-			return nil, nil, nil, fmt.Errorf("the copy of the disc has no title %d", w.ID)
-		}
-		ids = append(ids, local.Titles[k].ID)
-		wanted[i].Output = local.Titles[k].Output
+	for i, t := range same {
+		ids = append(ids, t.ID)
+		wanted[i].Output = t.Output
 	}
 	if len(ids) == len(local.Titles) {
 		ids = nil
@@ -290,6 +288,36 @@ func (e *Engine) ripCopy(ctx context.Context, j *job.Job, source string, discSiz
 		return nil, nil, problems, errors.New("no titles could be made from the copy of the disc")
 	}
 	return files, append(warnings, damage...), problems, nil
+}
+
+// matchTitles finds the wanted titles among those of the copy, which may be in
+// another order. Versions of a movie can have the same video and differ only in
+// their tracks, so the best matches are taken first, for all titles.
+func matchTitles(wanted, local []makemkv.Title) ([]makemkv.Title, error) {
+	source := func(a, b makemkv.Title) bool { return a.Source != "" && a.Source == b.Source }
+	tracks := func(a, b makemkv.Title) bool {
+		return slices.Equal(a.Audio, b.Audio) && slices.Equal(a.Subtitles, b.Subtitles)
+	}
+	out := make([]makemkv.Title, len(wanted))
+	found, used := make([]bool, len(wanted)), make([]bool, len(local))
+	for _, alike := range []func(a, b makemkv.Title) bool{
+		func(a, b makemkv.Title) bool { return source(a, b) && tracks(a, b) },
+		source,
+		tracks,
+		func(a, b makemkv.Title) bool { return true },
+	} {
+		for i, w := range wanted {
+			for k, t := range local {
+				if !found[i] && !used[k] && t.Seconds == w.Seconds && t.Segments == w.Segments && t.Chapters == w.Chapters && alike(w, t) {
+					out[i], found[i], used[k] = t, true, true
+				}
+			}
+		}
+	}
+	if i := slices.Index(found, false); i >= 0 {
+		return nil, fmt.Errorf("the copy of the disc has no title %d", wanted[i].ID)
+	}
+	return out, nil
 }
 
 func videos(dir string) []string {
