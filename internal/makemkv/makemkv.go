@@ -393,7 +393,8 @@ func (d *Disc) Select(maxPermutations int, right []int) (ids []int, guessed int)
 // Repeats returns titles that have nothing of their own: files that are also
 // listed as a playlist, and those that merely play several other titles in a
 // row, such as "play all" for the extras. Long ones are never among the latter,
-// because a movie may be made of pieces that are also listed as titles.
+// because a movie may be made of pieces that are also listed as titles. Neither
+// are variants of an episode.
 func (d *Disc) Repeats() (ids []int) {
 	if !strings.Contains(d.Type, "Blu-ray") {
 		return nil
@@ -414,7 +415,7 @@ func (d *Disc) Repeats() (ids []int) {
 		for _, s := range segments(t.Segments) {
 			left[s] = true
 		}
-		if len(left) < 2 || t.Seconds > 0.6*longest {
+		if len(left) < 2 || t.Seconds > 0.6*longest || d.hasVariant(t) {
 			continue
 		}
 		for _, o := range byLength {
@@ -431,6 +432,28 @@ func (d *Disc) Repeats() (ids []int) {
 		}
 	}
 	return ids
+}
+
+// hasVariant reports whether another title is just as long and plays some of the
+// same segments, but not all, such as an episode with other special effects.
+func (d *Disc) hasVariant(t Title) bool {
+	if t.Seconds < 10*60 {
+		return false
+	}
+	mine := segments(t.Segments)
+	return slices.ContainsFunc(d.Titles, func(o Title) bool {
+		other := segments(o.Segments)
+		if o.ID == t.ID || math.Abs(o.Seconds-t.Seconds) > 2 || len(other) != len(mine) {
+			return false
+		}
+		shared := 0
+		for _, s := range mine {
+			if slices.Contains(other, s) {
+				shared++
+			}
+		}
+		return shared > 0 && shared < len(mine)
+	})
 }
 
 // WithClips returns versions of the movie that merely have extras cut in, such

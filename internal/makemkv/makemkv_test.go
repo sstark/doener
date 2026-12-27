@@ -109,6 +109,17 @@ func TestFakePlaylists(t *testing.T) {
 	}
 }
 
+// Two episodes come in two variants each, whose pieces are all titles as well.
+func TestVariants(t *testing.T) {
+	d := load(t, "doctor-who-17.txt")
+	got := d.Repeats()
+	for _, s := range []string{"00178.mpls", "00179.mpls", "00182.mpls", "00183.mpls", "00184.mpls", "00185.mpls"} {
+		if slices.Contains(got, find(t, d, s)) {
+			t.Error(s, "is left out")
+		}
+	}
+}
+
 func TestInception(t *testing.T) {
 	d := load(t, "inception.txt")
 	// 1 is the movie with the clips cut in, 16 the movie, 17 to 29 the clips again.
