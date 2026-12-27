@@ -17,6 +17,7 @@ import (
 
 	"github.com/sstark/doener/internal/config"
 	"github.com/sstark/doener/internal/identify"
+	"github.com/sstark/doener/internal/jellyfin"
 	"github.com/sstark/doener/internal/job"
 	"github.com/sstark/doener/internal/makemkv"
 	"github.com/sstark/doener/internal/musicbrainz"
@@ -407,16 +408,88 @@ func TestExistingMedia(t *testing.T) {
 func TestManualPublish(t *testing.T) {
 	f := setup(t)
 	f.e.Config.Library.AutoPublish = false
+	scans, code := 0, http.StatusNoContent
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodPost && r.URL.Path == "/Library/Refresh" {
+			scans++
+			if !exists(f.dir + "/movies/Dune (1984)/Dune (1984).mkv") {
+				t.Error("scanned too early")
+			}
+		}
+		w.WriteHeader(code)
+	}))
+	defer srv.Close()
+	var err error
+	if f.e.Server, err = jellyfin.New(srv.URL, "k"); err != nil {
+		t.Fatal(err)
+	}
 	f.disc("DUNE", 40)
 	f.rip()
 	j := f.work()
 	f.want(j, job.Prepared)
+	if scans != 0 {
+		t.Error("scanned before publishing")
+	}
 	if left, _ := os.ReadDir(f.dir + "/movies"); len(left) > 0 {
 		t.Error("published without permission")
 	}
 	f.e.update(j.ID, func(j *job.Job) { j.Publish = true })
 	f.want(f.work(), job.Done)
 	f.exists("movies/Dune (1984)/Dune (1984).mkv", "movies/Dune (1984)/poster.jpg")
+	if scans != 1 {
+		t.Error(scans, "scans")
+	}
+
+	// A server that is broken doesn't keep the movie from being done.
+	if _, err := Undo(f.e.Store, f.e.Config.Library, j.ID); err != nil {
+		t.Fatal(err)
+	}
+	code = http.StatusInternalServerError
+	f.answer(j.ID, "tmdb movie 1")
+	f.want(f.work(), job.Prepared)
+	f.e.update(j.ID, func(j *job.Job) { j.Publish = true })
+	f.want(f.work(), job.Done)
+	if scans != 2 {
+		t.Error(scans, "scans")
+	}
+}
+
+func TestScanOnce(t *testing.T) {
+	f := setup(t)
+	f.e.Config.Library.AutoPublish = false
+	f.e.Config.Library.Music = f.dir + "/unmounted"
+	scans := 0
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		scans++
+		for _, m := range []string{"Dune (1984)", "Dune (2021)"} {
+			if !exists(f.dir + "/movies/" + m + "/" + m + ".mkv") {
+				t.Error("scanned before", m)
+			}
+		}
+		w.WriteHeader(http.StatusNoContent)
+	}))
+	defer srv.Close()
+	var err error
+	if f.e.Server, err = jellyfin.New(srv.URL, "k"); err != nil {
+		t.Fatal(err)
+	}
+	f.disc("DUNE", 40)
+	f.rip()
+	f.disc("DUNE", 75)
+	f.rip()
+	cd := f.cd("abc-", nil) // can't be published, which must not hold up the scan
+	f.work()
+	jobs, _ := f.e.Store.List()
+	for _, j := range jobs {
+		f.want(j, job.Prepared)
+		f.e.update(j.ID, func(j *job.Job) { j.Publish = true })
+	}
+	f.work()
+	f.want(f.get(cd.ID), job.Prepared)
+	f.work() // nothing new
+	if scans != 1 {
+		t.Error(scans, "scans")
+	}
 }
 
 func TestEncode(t *testing.T) {

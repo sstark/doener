@@ -22,6 +22,7 @@ import (
 	"github.com/sstark/doener/internal/gnudb"
 	"github.com/sstark/doener/internal/httpx"
 	"github.com/sstark/doener/internal/identify"
+	"github.com/sstark/doener/internal/jellyfin"
 	"github.com/sstark/doener/internal/job"
 	"github.com/sstark/doener/internal/llm"
 	"github.com/sstark/doener/internal/makemkv"
@@ -31,15 +32,17 @@ import (
 )
 
 type Engine struct {
-	poll   time.Duration // how often to look for work
-	Config *config.Config
-	Store  *job.Store
-	ID     *identify.Identifier
-	MKV    *makemkv.Client
-	Art    *fanart.Client // nil = no artwork
-	alerts chan string    // for the desktop
-	images httpx.Client
-	Force  bool // rip duplicates too
+	poll    time.Duration // how often to look for work
+	Config  *config.Config
+	Store   *job.Store
+	ID      *identify.Identifier
+	MKV     *makemkv.Client
+	Art     *fanart.Client   // nil = no artwork
+	Server  *jellyfin.Client // nil = none
+	scanDue bool             // something was published; only for the lane that publishes
+	alerts  chan string      // for the desktop
+	images  httpx.Client
+	Force   bool // rip duplicates too
 }
 
 func New(c *config.Config, s *job.Store) (*Engine, error) {
@@ -73,7 +76,17 @@ func New(c *config.Config, s *job.Store) (*Engine, error) {
 	if c.AI.Enabled {
 		x.AI = &llm.Client{URL: c.AI.URL, Model: c.AI.Model}
 	}
-	return &Engine{poll: 2 * time.Second, alerts: make(chan string, 10), Config: c, Store: s, ID: x, Art: fanart.New(c.Fanart.URL, fanartKey, c.TMDB.Language), MKV: &makemkv.Client{
+	var server *jellyfin.Client
+	if c.Jellyfin.URL != "" {
+		key, err := c.Jellyfin.Key()
+		if err != nil {
+			return nil, err
+		}
+		if server, err = jellyfin.New(c.Jellyfin.URL, key); err != nil {
+			return nil, err
+		}
+	}
+	return &Engine{Server: server, poll: 2 * time.Second, alerts: make(chan string, 10), Config: c, Store: s, ID: x, Art: fanart.New(c.Fanart.URL, fanartKey, c.TMDB.Language), MKV: &makemkv.Client{
 		Command: c.MakeMKV.Command, MinLength: c.MakeMKV.MinLength,
 		Stall: time.Duration(c.MakeMKV.StallMinutes) * time.Minute,
 	}}, nil

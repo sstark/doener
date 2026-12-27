@@ -31,12 +31,15 @@ type stage struct {
 	run   func(*Engine, context.Context, *job.Job) error
 }
 
-const lanes = 3
+const (
+	lanes       = 3
+	publishLane = 1
+)
 
 var stages = []stage{
 	{0, job.Ripped, "", (*Engine).identify},
 	{0, job.Ready, job.Music, (*Engine).prepare},
-	{1, job.Prepared, "", (*Engine).publish},
+	{publishLane, job.Prepared, "", (*Engine).publish},
 	{2, job.Ready, job.Video, (*Engine).prepare}, // one encoding at a time
 }
 
@@ -70,6 +73,7 @@ func (e *Engine) drain(ctx context.Context) {
 			lane++
 		}
 	}
+	e.scan(ctx) // if it was cancelled before
 }
 
 // step does one piece of work of a lane; false means nothing to do.
@@ -91,7 +95,25 @@ func (e *Engine) step(ctx context.Context, lane int) bool {
 			return true
 		}
 	}
+	if lane == publishLane {
+		e.scan(ctx)
+	}
 	return false
+}
+
+// scan tells Jellyfin about what was published. It comes after the last of
+// several jobs, because every request makes Jellyfin start over.
+func (e *Engine) scan(ctx context.Context) {
+	if e.Server == nil || !e.scanDue {
+		return
+	}
+	e.scanDue = false
+	// Also if doener is being stopped: nobody would do it later.
+	if err := e.Server.Scan(context.WithoutCancel(ctx)); err != nil {
+		e.notify("error", "Jellyfin didn't scan the library: %v", err)
+		return
+	}
+	log.Print("Jellyfin scans the library")
 }
 
 // errEncode marks errors that won't go away by waiting.
@@ -323,6 +345,7 @@ func (e *Engine) publish(ctx context.Context, j *job.Job) error {
 		}
 	}
 	e.notify("done", "%s is in the library%s", j.Name(), missing)
+	e.scanDue = e.scanDue || filed > 0
 	return nil
 }
 

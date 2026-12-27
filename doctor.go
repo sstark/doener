@@ -47,6 +47,7 @@ func unused(c *config.Config, now time.Time) (out []string) {
 		add(key == "", "AcoustID key: none; needed from 2027 on to recognize CDs by their sound; "+acoustIDKeyHint)
 	}
 	add(c.GnuDB.URL == "" || c.GnuDB.Email == "", "GnuDB: off; it knows further CDs, but gets to see your e-mail address (gnudb.email)")
+	add(c.Jellyfin.URL == "", "Jellyfin: no server; it can scan its libraries when something was published (jellyfin.url)")
 	if c.DesktopNotifications {
 		_, err := exec.LookPath("notify-send")
 		add(err != nil, "notify-send: not found, so there are no popups on the desktop (desktop_notifications)")

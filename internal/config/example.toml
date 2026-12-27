@@ -69,6 +69,15 @@ movie_name = "{{.Title}}{{if .Year}} ({{.Year}}){{end}}/{{.Title}}{{if .Year}} (
 episode_name = "{{.Show}}/Season {{printf \"%02d\" .Season}}/{{.Show}} {{.SE}}{{if .Title}} - {{.Title}}{{end}}"
 track_name = "{{.AlbumArtist}}/{{.Album}}/{{if gt .Discs 1}}{{.Disc}}-{{end}}{{printf \"%02d\" .Track}} - {{.Title}}"
 
+[jellyfin]
+# Address of a Jellyfin server, e.g. "http://localhost:8096", that scans its
+# libraries when something was published; only once for several discs in a row.
+# Empty = don't. The key is made in Jellyfin's dashboard under "API Keys". Better
+# keep it in a file of its own. $JELLYFIN_API_KEY takes precedence.
+url = ""
+api_key = ""
+api_key_file = ""
+
 [languages]
 # The audio languages you want. The original language of the movie or show is
 # always one of them.

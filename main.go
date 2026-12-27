@@ -21,6 +21,7 @@ import (
 	"github.com/sstark/doener/internal/drive"
 	"github.com/sstark/doener/internal/engine"
 	"github.com/sstark/doener/internal/identify"
+	"github.com/sstark/doener/internal/jellyfin"
 	"github.com/sstark/doener/internal/job"
 	"github.com/sstark/doener/internal/library"
 	"github.com/sstark/doener/internal/llm"
@@ -542,6 +543,16 @@ func (a *app) doctor(ctx context.Context) error {
 	}
 	if a.config.AI.Enabled {
 		check("AI model "+a.config.AI.Model, (&llm.Client{URL: a.config.AI.URL, Model: a.config.AI.Model}).Check(ctx))
+	}
+	if c := a.config.Jellyfin; c.URL != "" {
+		key, err := c.Key()
+		if err == nil {
+			var server *jellyfin.Client
+			if server, err = jellyfin.New(c.URL, key); err == nil {
+				err = server.Check(ctx)
+			}
+		}
+		check("Jellyfin "+c.URL, err)
 	}
 	optional := unused(a.config, now)
 	if len(optional) > 0 || isTerminal(os.Stdout) {

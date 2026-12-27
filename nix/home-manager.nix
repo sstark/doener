@@ -42,6 +42,7 @@ let
         tmdb.api_key_file = cfg.secrets.tmdbKeyFile;
         fanart.api_key_file = cfg.secrets.fanartKeyFile;
         acoustid.user_key_file = cfg.secrets.acoustidUserKeyFile;
+        jellyfin.api_key_file = cfg.secrets.jellyfinKeyFile;
     };
 
     configFile = toml.generate "doener.toml" (lib.recursiveUpdate fromSecrets cfg.settings);
@@ -81,6 +82,7 @@ in
             tmdbKeyFile = secret "TMDB API key";
             fanartKeyFile = secret "personal fanart.tv API key";
             acoustidUserKeyFile = secret "AcoustID user key";
+            jellyfinKeyFile = secret "Jellyfin API key";
         };
 
         service = {
@@ -105,7 +107,7 @@ in
         assertions = [
             {
                 assertion =
-                    !(cfg.settings ? tmdb.api_key || cfg.settings ? fanart.api_key);
+                    !(cfg.settings ? tmdb.api_key || cfg.settings ? fanart.api_key || cfg.settings ? jellyfin.api_key);
                 message = "programs.doener.settings: API keys would end up in the Nix store, use programs.doener.secrets.";
             }
         ];

@@ -31,19 +31,19 @@ func TestUnused(t *testing.T) {
 			t.Errorf("%q instead of %q", got, want)
 		}
 	}
-	check(before, "AI", "personal fanart.tv key", "AcoustID key", "GnuDB", "notify-send")
+	check(before, "AI", "personal fanart.tv key", "AcoustID key", "GnuDB", "Jellyfin", "notify-send")
 	if err := checkAcoustIDKey(c, before); err != nil {
 		t.Error(err)
 	}
 	// From then on it is a problem instead.
-	check(after, "AI", "personal fanart.tv key", "GnuDB", "notify-send")
+	check(after, "AI", "personal fanart.tv key", "GnuDB", "Jellyfin", "notify-send")
 	if checkAcoustIDKey(c, after) == nil {
 		t.Error("the AcoustID key isn't missed")
 	}
 
 	t.Setenv("ACOUSTID_USER_KEY", "x")
 	t.Setenv("FANART_API_KEY", "x")
-	c.AI.Enabled, c.GnuDB.Email = true, "a@example.com"
+	c.AI.Enabled, c.GnuDB.Email, c.Jellyfin.URL = true, "a@example.com", "http://localhost:8096"
 	if err := os.WriteFile(filepath.Join(bin, "notify-send"), []byte("#!/bin/sh\n"), 0o755); err != nil {
 		t.Fatal(err)
 	}

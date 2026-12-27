@@ -156,6 +156,20 @@ As a systemd service, doener shows open questions as popups on the desktop
 everything else, such as "ready for the next disc" on your phone, `notify_command` runs any
 program on every event.
 
+## Jellyfin
+
+With the address of your server, doener has it scan its libraries when something was
+published. If several discs are published in a row, it does so once, after the last one. Create the key in Jellyfin's dashboard under "API Keys".
+
+```toml
+[jellyfin]
+url = "http://localhost:8096"
+api_key_file = "~/.config/doener/jellyfin-key"
+```
+
+If the server can't be reached, the disc is still done; you only get an `error` event.
+`doener doctor` checks the address and the key.
+
 ## Shell completion
 
 The Nix package installs completions for bash, zsh and fish. They know the jobs: `doener show
@@ -213,6 +227,7 @@ settings are in the `[encode]` section.
 | TMDB | movies and shows | practically required |
 | fanart.tv personal key | new posters, backdrops and logos sooner | optional |
 | AcoustID user key | CDs that MusicBrainz doesn't know | optional, needed from 2027 on |
+| Jellyfin API key | having Jellyfin scan its libraries | optional |
 
 Each can be read from a file (`*_file` settings), which suits sops.
 

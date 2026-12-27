@@ -40,6 +40,7 @@ type Config struct {
 	GnuDB       GnuDB       `toml:"gnudb"`
 	AcoustID    AcoustID    `toml:"acoustid"`
 	Encode      Encode      `toml:"encode"`
+	Jellyfin    Jellyfin    `toml:"jellyfin"`
 }
 
 type MakeMKV struct {
@@ -85,6 +86,12 @@ type Fanart struct {
 	APIKey     string `toml:"api_key"`
 	APIKeyFile string `toml:"api_key_file"`
 	URL        string `toml:"url"`
+}
+
+type Jellyfin struct {
+	URL        string `toml:"url"`
+	APIKey     string `toml:"api_key"`
+	APIKeyFile string `toml:"api_key_file"`
 }
 
 type MusicBrainz struct {
@@ -178,7 +185,7 @@ func Load(path string, explicit bool) (*Config, error) {
 	}
 	for _, p := range []*string{&c.StateDir, &c.StagingDir, &c.Library.Movies, &c.Library.Shows,
 		&c.Library.Music, &c.Encode.OriginalDir, &c.TMDB.APIKeyFile, &c.Fanart.APIKeyFile, &c.MakeMKV.KeyFile,
-		&c.AcoustID.UserKeyFile} {
+		&c.AcoustID.UserKeyFile, &c.Jellyfin.APIKeyFile} {
 		if *p, err = expand(*p); err != nil {
 			return nil, err
 		}
@@ -266,3 +273,6 @@ func (t TMDB) Key() (string, error) { return secret("TMDB_API_KEY", t.APIKey, t.
 
 // Key returns the personal fanart.tv key, or "" if there is none.
 func (f Fanart) Key() (string, error) { return secret("FANART_API_KEY", f.APIKey, f.APIKeyFile) }
+
+// Key returns the API key of the Jellyfin server, or "" if there is none.
+func (j Jellyfin) Key() (string, error) { return secret("JELLYFIN_API_KEY", j.APIKey, j.APIKeyFile) }
