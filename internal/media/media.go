@@ -370,8 +370,14 @@ func Encode(ctx context.Context, src, dst string, o EncodeOptions, progress func
 	}
 	args := append(o.args(width), o.audioArgs(tracks, keep)...)
 	args = append(args, "-i", src, "-o", dst, "-f", "av_mkv", "--markers",
-		"--all-subtitles", "--subtitle-lang-list", "any", "--subtitle-default=none", // else it is marked as forced
-		"--keep-subname", "--keep-metadata")
+		"--all-subtitles", "--subtitle-lang-list", "any", "--subtitle-default=none") // else it is marked as forced
+	// Before 1.10 (Debian 13), HandBrake always did this and had no option for it.
+	help, _ := exec.CommandContext(ctx, o.Command, "--help").Output()
+	for _, option := range []string{"--keep-subname", "--keep-metadata"} {
+		if bytes.Contains(help, []byte(" "+option+" ")) {
+			args = append(args, option)
+		}
+	}
 	cmd := exec.CommandContext(ctx, o.Command, args...)
 	var stderr bytes.Buffer
 	cmd.Stderr = &stderr

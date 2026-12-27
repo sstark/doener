@@ -33,7 +33,7 @@ can read them with.
 1. **Install the tools**: [MakeMKV](https://www.makemkv.com) (`makemkvcon`),
    [HandBrake](https://handbrake.fr) (`HandBrakeCLI`), cdparanoia, ffmpeg, flac, eject and
    `fpcalc` (Chromaprint). `notify-send` is for popups. The Nix package brings all but the
-   first two.
+   first two. For Debian, Ubuntu and Fedora, see [below](#installing-the-tools).
 2. **Install doener**: download the binary from
    [Releases](https://github.com/sstark/doener/releases) and put it into your `PATH`. With
    Nix, see [home-manager](#home-manager).
@@ -57,6 +57,54 @@ can read them with.
 6. **Check it**: `doener doctor` looks for tools, drive, keys and directories, and lists
    optional features that are not in use.
 7. **Start it**: `doener run`, and put in a disc.
+
+### Installing the tools
+
+The tests run on Debian 13, Ubuntu 26.04 and the current Fedora. Older versions may work, but
+nobody checks.
+
+**Debian and Ubuntu** (on Ubuntu, `universe` has to be enabled):
+
+```
+sudo apt install ffmpeg flac handbrake-cli cdparanoia libchromaprint-tools eject libnotify-bin
+```
+
+**Fedora** has no HandBrake, and only a reduced ffmpeg. Both are in [RPM Fusion](https://rpmfusion.org):
+
+```
+sudo dnf install https://mirrors.rpmfusion.org/free/fedora/rpmfusion-free-release-$(rpm -E %fedora).noarch.rpm
+sudo dnf install --allowerasing ffmpeg flac HandBrake-cli cdparanoia chromaprint-tools util-linux libnotify
+```
+
+**MakeMKV** is in none of them and has to be built. Download `makemkv-oss` and `makemkv-bin`
+from the [MakeMKV forum](https://forum.makemkv.com/forum/viewtopic.php?f=3&t=224), unpack both
+and install what they need:
+
+```
+# Debian and Ubuntu
+sudo apt install build-essential pkg-config libssl-dev libexpat1-dev libavcodec-dev zlib1g-dev less
+# Fedora
+sudo dnf install gcc gcc-c++ make nasm openssl-devel expat-devel zlib-devel less tar xz
+```
+
+On Fedora, ffmpeg is too new for MakeMKV 2.1.0. Unpack the source of
+[ffmpeg 8](https://ffmpeg.org/releases/) as well, and build it only for MakeMKV. It isn't
+installed on the system and can be deleted afterwards:
+
+```
+cd ffmpeg-8.*/
+./configure --prefix=/tmp/ffmpeg8 --enable-pic --disable-autodetect --disable-programs --disable-doc
+make -j$(nproc) && make install
+export PKG_CONFIG_PATH=/tmp/ffmpeg8/lib/pkgconfig
+cd ..
+```
+
+Then, everywhere:
+
+```
+cd makemkv-oss-*/ && ./configure --disable-gui && make && sudo make install
+cd ../makemkv-bin-*/ && make && sudo make install && sudo ldconfig
+```
 
 ### Running as a service
 
@@ -279,7 +327,7 @@ makemkvcon and HandBrakeCLI come from the PATH; see the `package` option for nix
 - Use one drive at a time. By default doener watches all optical drives in parallel, but
   that is untested. If you have several, choose one with `drives`.
 - There is only a command line. A graphical frontend would have to be a separate project.
-- Without Nix, doener and the tools it needs have to be installed by hand.
+- Without Nix, doener and MakeMKV have to be installed by hand.
 - There is no manual tagger interface. If your CD is missing, enter it yourself on
   musicbrainz.org and give doener the release URL in the answer dialog.
   This will help everyone in the long run.

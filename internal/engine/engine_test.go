@@ -897,7 +897,7 @@ func TestSideBySide(t *testing.T) {
 	f.e.Config.Encode.Enabled = true
 	f.e.Config.Encode.Passthrough = nil
 	f.e.Config.Encode.Command = f.dir + "/HandBrakeCLI" // one that takes forever
-	script := "#!/bin/sh\necho x >>" + f.dir + "/started\nexec sleep 600\n"
+	script := "#!/bin/sh\n[ \"$1\" = --help ] && exit\necho x >>" + f.dir + "/started\nexec sleep 600\n"
 	if err := writeScript(f.e.Config.Encode.Command, script); err != nil {
 		t.Fatal(err)
 	}

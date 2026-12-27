@@ -16,3 +16,31 @@ jobs:
       - uses: cachix/install-nix-action@v32
       # The development shell has ffmpeg, HandBrake and the other tools
       - run: nix develop -c make test
+
+  # The distributions that the README promises, with the packages it lists
+  distro:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - image: debian:13
+            install: &apt |
+              apt-get update
+              apt-get install -y --no-install-recommends ca-certificates ffmpeg flac handbrake-cli cdparanoia libchromaprint-tools eject
+          - image: ubuntu:26.04
+            install: *apt
+          - image: fedora:latest
+            install: |
+              dnf install -y https://mirrors.rpmfusion.org/free/fedora/rpmfusion-free-release-$(rpm -E %fedora).noarch.rpm
+              dnf install -y --allowerasing tar gzip ffmpeg flac HandBrake-cli cdparanoia chromaprint-tools util-linux
+    name: ${{ matrix.image }}
+    container: ${{ matrix.image }}
+    steps:
+      - run: ${{ matrix.install }}
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - run: go test ./...
