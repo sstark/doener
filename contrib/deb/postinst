@@ -1,8 +1,0 @@
-#!/bin/sh
-set -e
-# Only when it is installed for the first time
-if [ "$1" = configure ] && [ -z "$2" ] && ! command -v makemkvcon >/dev/null; then
-	echo "doener needs MakeMKV, which is not in the distribution. To download and build it:"
-	echo "    /usr/share/doener/install-makemkv.sh"
-	echo "Then run \"doener doctor\"."
-fi

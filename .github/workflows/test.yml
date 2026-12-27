@@ -17,30 +17,19 @@ jobs:
       # The development shell has ffmpeg, HandBrake and the other tools
       - run: nix develop -c make test
 
-  # On Debian and Ubuntu, with nothing but what the package brings along
-  deb:
+  # On Debian, Ubuntu and Fedora, with nothing but what the package brings along
+  package:
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        type: [deb, rpm]
     steps:
       - uses: actions/checkout@v7
       - uses: cachix/install-nix-action@v32
-      - run: nix develop -c make deb test-deb
+      - run: nix develop -c make ${{ matrix.type }} test-${{ matrix.type }}
       - uses: actions/upload-artifact@v7
         with:
-          name: deb
-          path: dist/*.deb
-
-  # With the packages that the README lists
-  fedora:
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    container: fedora:latest
-    steps:
-      - run: |
-          dnf install -y "https://mirrors.rpmfusion.org/free/fedora/rpmfusion-free-release-$(rpm -E %fedora).noarch.rpm"
-          dnf install -y --allowerasing tar gzip ffmpeg flac HandBrake-cli cdparanoia chromaprint-tools util-linux
-      - uses: actions/checkout@v7
-      - uses: actions/setup-go@v7
-        with:
-          go-version-file: go.mod
-      - run: go test ./...
+          name: ${{ matrix.type }}
+          path: dist/*.${{ matrix.type }}

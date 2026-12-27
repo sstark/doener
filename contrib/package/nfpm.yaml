@@ -1,0 +1,83 @@
+# The packages, see "make deb" and "make rpm". The variables come from the Makefile.
+name: doener
+arch: ${ARCH}
+version: ${VERSION}
+section: video
+priority: optional
+maintainer: Sebastian Stark <sstark@users.noreply.github.com>
+homepage: https://github.com/sstark/doener
+license: MIT
+description: |
+  Archives DVDs, Blu-rays and audio CDs, unattended
+  Put a disc in, wait for the tray to open, put in the next one. Questions are
+  collected and can be answered at any time. It also needs MakeMKV, which isn't
+  packaged, see /usr/share/doc/doener/README.md.
+# Tested by contrib/package/test.sh, except makemkvcon these are all the tools that
+# "doener doctor" looks for.
+depends:
+  - ca-certificates
+  - cdparanoia
+  - eject
+  - ffmpeg
+  - flac
+  - handbrake-cli
+  - libchromaprint-tools
+recommends:
+  - libnotify-bin
+overrides:
+  rpm:
+    # HandBrake and the complete ffmpeg are in RPM Fusion.
+    depends:
+      - ca-certificates
+      - cdparanoia
+      - chromaprint-tools
+      - ffmpeg
+      - flac
+      - /usr/bin/HandBrakeCLI
+      - /usr/bin/eject
+    recommends:
+      - libnotify
+contents:
+  - src: build/package/doener
+    dst: /usr/bin/doener
+  - src: build/package/doener.service
+    dst: /usr/lib/systemd/user/doener.service
+  - src: build/package/doener.bash
+    dst: /usr/share/bash-completion/completions/doener
+  - src: build/package/doener.zsh
+    dst: /usr/share/zsh/vendor-completions/_doener
+    packager: deb
+  - src: build/package/doener.zsh
+    dst: /usr/share/zsh/site-functions/_doener
+    packager: rpm
+  - src: build/package/doener.fish
+    dst: /usr/share/fish/vendor_completions.d/doener.fish
+  - src: contrib/install-makemkv.sh
+    dst: /usr/share/doener/install-makemkv.sh
+    file_info:
+      mode: 0755
+  - src: README.md
+    dst: /usr/share/doc/doener/README.md
+  - src: internal/config/example.toml
+    dst: /usr/share/doc/doener/example.toml
+  - src: LICENSE
+    dst: /usr/share/doc/doener/copyright
+    packager: deb
+  - src: LICENSE
+    dst: /usr/share/licenses/doener/LICENSE
+    type: license
+    packager: rpm
+  # Unlike dpkg, rpm only removes directories that belong to the package.
+  - dst: /usr/share/doener
+    type: dir
+    packager: rpm
+  - dst: /usr/share/doc/doener
+    type: dir
+    packager: rpm
+  - dst: /usr/share/licenses/doener
+    type: dir
+    packager: rpm
+rpm:
+  buildhost: localhost # instead of the name of the machine
+scripts:
+  postinstall: contrib/package/postinst

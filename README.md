@@ -33,10 +33,13 @@ can read them with.
 1. **Install the tools**: [MakeMKV](https://www.makemkv.com) (`makemkvcon`),
    [HandBrake](https://handbrake.fr) (`HandBrakeCLI`), cdparanoia, ffmpeg, flac, eject and
    `fpcalc` (Chromaprint). `notify-send` is for popups. The Nix package brings all but the
-   first two. For Debian, Ubuntu and Fedora, see [below](#installing-the-tools).
-2. **Install doener**: download the binary from
-   [Releases](https://github.com/sstark/doener/releases) and put it into your `PATH`. With
-   Nix, see [home-manager](#home-manager).
+   first two, the packages for Debian, Ubuntu and Fedora all but MakeMKV, see
+   [below](#installing-the-tools).
+2. **Install doener** from [Releases](https://github.com/sstark/doener/releases):
+   - Debian, Ubuntu: `sudo apt install ./doener_*_amd64.deb`
+   - Fedora, with [RPM Fusion](#installing-the-tools): `sudo dnf install --allowerasing ./doener-*.x86_64.rpm`
+   - others: unpack the binary and put it into your `PATH`
+   - Nix: see [home-manager](#home-manager)
 3. **Create the configuration**: `doener config init` writes it to
    `~/.config/doener/config.toml`. It is a copy of
    [example.toml](internal/config/example.toml), which explains every setting and shows its
@@ -70,7 +73,8 @@ nobody checks.
 sudo apt install ffmpeg flac handbrake-cli cdparanoia libchromaprint-tools eject libnotify-bin
 ```
 
-**Fedora** has no HandBrake, and only a reduced ffmpeg. Both are in [RPM Fusion](https://rpmfusion.org):
+**Fedora** has no HandBrake, and only a reduced ffmpeg. Both are in [RPM Fusion](https://rpmfusion.org),
+which you also need for the package:
 
 ```
 sudo dnf install https://mirrors.rpmfusion.org/free/fedora/rpmfusion-free-release-$(rpm -E %fedora).noarch.rpm
@@ -79,15 +83,15 @@ sudo dnf install --allowerasing ffmpeg flac HandBrake-cli cdparanoia chromaprint
 
 **MakeMKV** is in none of them and has to be built.
 [contrib/install-makemkv.sh](contrib/install-makemkv.sh) downloads, checks, builds and installs
-it, and asks you to accept MakeMKV's license. Run it again to update. The Debian package has it
-in `/usr/share/doener`.
+it, and asks you to accept MakeMKV's license. Run it again to update. The packages have it in
+`/usr/share/doener`.
 
 ### Running as a service
 
 To have doener wait for discs whenever you are logged in, use the example
 [contrib/doener.service](contrib/doener.service). It expects the binary in `~/.local/bin`;
 change `ExecStart` if yours is somewhere else. With home-manager you don't need it, the
-module has its own.
+module has its own. The packages bring it along, so there only the last command is needed.
 
 ```
 mkdir -p ~/.config/systemd/user
@@ -319,9 +323,9 @@ makemkvcon and HandBrakeCLI come from the PATH; see the `package` option for nix
 ffmpeg, flac and HandBrakeCLI. `DOENER_LIVE=1` adds queries to the real services. After
 changing dependencies, update `vendorHash` in `nix/package.nix`.
 
-`make deb` builds the Debian package and `make test-deb` tests it in clean containers of Debian
-and Ubuntu: installing, updating, the tests with only the tools that the package depends on, and
-removing. They need Docker, and nfpm from `nix develop`.
+`make deb rpm` builds the packages and `make test-deb test-rpm` tests them in clean containers of
+Debian, Ubuntu and Fedora: installing, updating, the tests with only the tools that the package
+depends on, and removing. They need Docker, and nfpm from `nix develop`.
 
 `contrib/vm.sh debian` (or `ubuntu`) starts a fresh virtual machine to try the package with real
 discs. It has MakeMKV, the optical drive, a copy of your configuration and an empty library, and
@@ -330,7 +334,7 @@ For the drive, stop doener on your own machine first.
 
 To make a release, raise `version` in `nix/package.nix` (nothing else contains it) and
 commit. `make tag` tags the commit, `make dist` runs the tests and puts static binaries, the
-Debian package and their checksums into `dist/`. Both only work locally.
+packages and their checksums into `dist/`. Both only work locally.
 
 ## Credits
 
