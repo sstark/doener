@@ -195,6 +195,22 @@ func Damage(problems []string) (damage []string) {
 	return damage
 }
 
+var readText = regexp.MustCompile(`occurred while reading '(/[^']+)' at offset '(\d+)'`)
+
+// Unread returns the files and offsets that could not be read.
+func Unread(problems []string) map[string][]int64 {
+	out := map[string][]int64{}
+	for _, p := range problems {
+		// The same is also reported for the device, but with the offset in the file.
+		if m := readText.FindStringSubmatch(p); m != nil && !strings.HasPrefix(m[1], "/dev/") {
+			if n, err := strconv.ParseInt(m[2], 10, 64); err == nil {
+				out[m[1]] = append(out[m[1]], n)
+			}
+		}
+	}
+	return out
+}
+
 // run starts makemkvcon and feeds each line to handle. It returns the
 // messages that look like problems.
 func (c *Client) run(ctx context.Context, handle func(kind string, fields []string), args ...string) (problems []string, err error) {
@@ -226,7 +242,7 @@ func (c *Client) run(ctx context.Context, handle func(kind string, fields []stri
 			f := splitFields(rest)
 			if kind == "MSG" && len(f) > 3 {
 				license = license || licenseCodes[f[0]] || licenseText.MatchString(f[3])
-				if badText.MatchString(f[3]) && len(problems) < 20 {
+				if badText.MatchString(f[3]) && len(problems) < 20 && !slices.Contains(problems, f[3]) {
 					problems = append(problems, f[3])
 				}
 			}

@@ -23,6 +23,8 @@ import (
 	"github.com/sstark/doener/internal/job"
 	"github.com/sstark/doener/internal/makemkv"
 	"github.com/sstark/doener/internal/media"
+	"github.com/sstark/doener/internal/spot"
+	"github.com/sstark/doener/internal/udf"
 )
 
 // rip archives the disc in dev. It returns false if it should be tried again
@@ -170,13 +172,14 @@ func (e *Engine) ripVideo(ctx context.Context, dev string) error {
 	}
 	log.Printf("%s: ripping %s, %d titles, %.1f GB", j.ID, j.Name(), len(wanted), float64(size)/1e9)
 	var files []job.File
-	var warnings, problems []string
+	var warnings, problems, earlierProblems []string
 	if backup != "" {
 		files, warnings, problems, err = e.ripCopy(ctx, j, backup, discSize, wanted, size)
 		if err != nil && ctx.Err() == nil && !errors.Is(err, makemkv.ErrLicense) {
 			log.Printf("%s: %v. Ripping the titles directly.", j.ID, err)
 			j = e.update(j.ID, func(j *job.Job) { j.Logf("%v; ripping directly", err) })
 			backup = ""
+			earlierProblems = problems
 		}
 	}
 	if backup == "" {
@@ -193,6 +196,11 @@ func (e *Engine) ripVideo(ctx context.Context, dev string) error {
 		e.abandon(j, err.Error())
 		return err
 	}
+	damage := makemkv.Damage(slices.Concat(earlierProblems, problems))
+	where := ""
+	if len(damage) > 0 {
+		where = findDirt(dev, strings.Contains(disc.Type, "Blu-ray"), discSize, makemkv.Unread(damage))
+	}
 	if len(files) == 0 {
 		msg := "nothing could be ripped"
 		if len(problems) > 0 {
@@ -200,14 +208,21 @@ func (e *Engine) ripVideo(ctx context.Context, dev string) error {
 		} else if err != nil {
 			msg += ": " + err.Error()
 		}
+		if where != "" {
+			msg += "; " + where
+		}
 		e.abandon(j, msg)
 		return fmt.Errorf("%s: %s", j.Name(), msg)
 	}
+	if len(warnings) == 0 {
+		problems = damage // the others are not worth a warning
+	}
+	if len(damage) > 0 {
+		// Even if the titles have the right length, they may not be intact.
+		warnings = append(warnings, readErrors+cmp.Or(where, "there may be glitches"))
+	}
 	if len(warnings) > 0 {
 		warnings = append(warnings, problems...)
-	} else if damage := makemkv.Damage(problems); len(damage) > 0 {
-		// The titles have the right length, but that doesn't mean they are intact.
-		warnings = append([]string{"the disc has read errors, so there may be glitches"}, damage...)
 	}
 	if guessed > 0 && reason != "" {
 		warnings = append([]string{fmt.Sprintf("the disc has %d playlists with the same scenes in different order, and only one is right. "+
@@ -307,6 +322,50 @@ func withoutExtras(disc *makemkv.Disc, selected []int) (left, extras, mixed []in
 	return slices.DeleteFunc(left, func(t int) bool { return slices.Contains(extras, t) }), extras, mixed
 }
 
+const readErrors = "the disc has read errors: "
+
+// findDirt says where on the disc the given offsets in files are, or nothing if
+// it can't find out.
+func findDirt(dev string, bluray bool, size int64, unread map[string][]int64) string {
+	if len(unread) == 0 || size == 0 {
+		return ""
+	}
+	found := make(chan string, 1)
+	go func() {
+		f, err := os.Open(dev)
+		if err != nil {
+			log.Print(err)
+			found <- ""
+			return
+		}
+		defer f.Close()
+		var rings []spot.Ring
+		fs, err := udf.Open(f)
+		if err == nil {
+			for path, offsets := range unread {
+				for _, offset := range offsets {
+					pos, lerr := fs.Locate(path, offset)
+					if lerr != nil {
+						err = lerr
+						break
+					}
+					rings = append(rings, spot.Video(bluray, size, pos))
+				}
+			}
+		}
+		if err != nil {
+			log.Printf("%s: looking for the position of the read errors: %v", dev, err)
+		}
+		found <- spot.Describe(rings)
+	}()
+	select {
+	case s := <-found:
+		return s
+	case <-time.After(time.Minute): // a bad disc can block for long
+		return ""
+	}
+}
+
 const copyDir = "disc"
 
 // ripCopy copies the disc to the staging area and makes the titles from that.
@@ -328,16 +387,16 @@ func (e *Engine) ripCopy(ctx context.Context, j *job.Job, source string, discSiz
 	damage, err := e.MKV.Backup(ctx, source, dir)
 	stop()
 	if err != nil {
-		return nil, nil, nil, err
+		return nil, nil, damage, err
 	}
 	local, err := e.MKV.Info(ctx, "file:"+dir)
 	if err != nil {
-		return nil, nil, nil, fmt.Errorf("the copy of the disc: %w", err)
+		return nil, nil, damage, fmt.Errorf("the copy of the disc: %w", err)
 	}
 	// The copy should have the same titles, but better make sure.
 	same, err := matchTitles(wanted, local.Titles)
 	if err != nil {
-		return nil, nil, nil, err
+		return nil, nil, damage, err
 	}
 	var ids []int
 	wanted = slices.Clone(wanted)
@@ -350,6 +409,7 @@ func (e *Engine) ripCopy(ctx context.Context, j *job.Job, source string, discSiz
 	}
 	stop = e.watchSize(j.ID, "saving titles", j.Dir, size)
 	problems, err = e.MKV.Rip(ctx, "file:"+dir, j.Dir, ids)
+	problems = append(damage, problems...)
 	stop()
 	if ctx.Err() != nil || errors.Is(err, makemkv.ErrLicense) {
 		return nil, nil, problems, cmp.Or(ctx.Err(), err)
@@ -358,7 +418,7 @@ func (e *Engine) ripCopy(ctx context.Context, j *job.Job, source string, discSiz
 	if len(files) == 0 {
 		return nil, nil, problems, errors.New("no titles could be made from the copy of the disc")
 	}
-	return files, append(warnings, damage...), problems, nil
+	return files, warnings, problems, nil
 }
 
 // matchTitles finds the wanted titles among those of the copy, which may be in
@@ -468,7 +528,11 @@ func (e *Engine) ripped(id string, files []job.File, warnings []string) {
 	})
 	log.Printf("%s: %s is ripped", j.ID, j.Name())
 	if len(warnings) > 0 {
-		e.notify("error", "%s: ripped with problems: %s", j.Name(), warnings[0])
+		text := warnings[0]
+		if i := slices.IndexFunc(warnings, func(w string) bool { return strings.HasPrefix(w, readErrors) }); i > 0 {
+			text += "; " + warnings[i]
+		}
+		e.notify("error", "%s: ripped with problems: %s", j.Name(), text)
 	}
 }
 
@@ -560,6 +624,7 @@ func (e *Engine) ripCD(ctx context.Context, dev string) error {
 	progress := e.progress(j.ID, "ripping")
 	var files []job.File
 	var warnings []string
+	var bad []spot.Ring
 	done := 0.0
 	for _, t := range tracks {
 		name, warning, err := cdda.Rip(ctx, e.Config.CD.Command, dev, j.Dir, t, time.Duration(e.Config.CD.TrackMinutes)*time.Minute)
@@ -569,6 +634,10 @@ func (e *Engine) ripCD(ctx context.Context, dev string) error {
 		}
 		done += cdda.Seconds(toc, t)
 		progress(done / total)
+		if err != nil || warning != "" {
+			from := toc.Offsets[t-toc.First]
+			bad = append(bad, spot.CD(toc.Leadout, from, from+int(cdda.Seconds(toc, t)*75)))
+		}
 		if err != nil {
 			warnings = append(warnings, err.Error())
 			continue
@@ -579,8 +648,11 @@ func (e *Engine) ripCD(ctx context.Context, dev string) error {
 		files = append(files, job.File{Name: name, Title: t, Seconds: cdda.Seconds(toc, t)})
 	}
 	if len(files) == 0 {
-		e.abandon(j, "nothing could be ripped: "+warnings[0])
+		e.abandon(j, "nothing could be ripped: "+warnings[0]+"; "+spot.Describe(bad))
 		return errors.New(warnings[0])
+	}
+	if len(bad) > 0 {
+		warnings = append(warnings, readErrors+spot.Describe(bad))
 	}
 	if hidden >= 1 {
 		f, warning := e.ripHidden(ctx, dev, j.Dir, hidden)

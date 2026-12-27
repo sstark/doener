@@ -233,6 +233,17 @@ different order, and only one is right. doener then asks TheDiscDB before rippin
 doesn't know, the first few are ripped (`max_permutations`), and there is a warning to check that
 the scenes are not jumbled.
 
+## Read errors
+
+If a disc can't be read properly, doener tells you, and where to look:
+
+> the disc has read errors: look for dirt or scratches 12–15 mm from the outer edge
+
+Measure on the shiny side, with a ruler. The flaw can be anywhere on that ring. Clean the disc
+from the hole straight outwards and rip it again. For DVDs and Blu-rays the position is computed
+from what MakeMKV couldn't read, for CDs from the track, so there the ring is wider. It is an
+estimate, and on discs with several layers less exact.
+
 ## Sets of several discs
 
 Put the discs in one by one, in any order. Each is filed on its own, nothing waits for the

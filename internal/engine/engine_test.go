@@ -1,9 +1,11 @@
 package engine
 
 import (
+	"compress/gzip"
 	"context"
 	"encoding/json"
 	"fmt"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -741,17 +743,36 @@ func TestMovieParts(t *testing.T) {
 func TestReadErrors(t *testing.T) {
 	const (
 		harmless = "Error 'Scsi error - ILLEGAL REQUEST:INVALID FIELD IN CDB' occurred while issuing SCSI command AD010 to device 'x'"
-		damage   = "Error 'Scsi error - MEDIUM ERROR:L-EC UNCORRECTABLE ERROR' occurred while reading '/VIDEO_TS/VTS_01_1.VOB' at offset '1048576'"
+		format   = "Error 'Scsi error - MEDIUM ERROR:L-EC UNCORRECTABLE ERROR' occurred while reading '/VIDEO_TS/%s' at offset '20480'"
 	)
+	known, unknown := fmt.Sprintf(format, "VTS_01_1.VOB"), fmt.Sprintf(format, "OTHER.VOB")
 	for name, c := range map[string]struct {
 		messages, want []string
 	}{
 		"harmless": {[]string{harmless}, nil},
-		"damage":   {[]string{harmless, damage}, []string{"the disc has read errors, so there may be glitches", damage}},
+		"known":    {[]string{harmless, known, known}, []string{"the disc has read errors: look for dirt or scratches 15–18 mm from the hole", known}},
+		"unknown":  {[]string{unknown}, []string{"the disc has read errors: there may be glitches", unknown}},
 	} {
 		t.Run(name, func(t *testing.T) {
 			f := setup(t)
 			f.disc("DUNE", 40)
+			dev := f.dir + "/sr0"
+			z, err := os.Open("../udf/testdata/dvd.iso.gz")
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer z.Close()
+			r, err := gzip.NewReader(z)
+			if err != nil {
+				t.Fatal(err)
+			}
+			image, err := io.ReadAll(r)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(dev, image, 0o644); err != nil {
+				t.Fatal(err)
+			}
 			old, err := os.ReadFile(f.e.Config.MakeMKV.Command)
 			if err != nil {
 				t.Fatal(err)
@@ -767,7 +788,9 @@ func TestReadErrors(t *testing.T) {
 			if err := writeScript(f.e.Config.MakeMKV.Command, script); err != nil {
 				t.Fatal(err)
 			}
-			f.rip()
+			if err := f.e.ripVideo(context.Background(), dev); err != nil {
+				t.Fatal(err)
+			}
 			jobs, _ := f.e.Store.List()
 			f.want(jobs[0], job.Ripped)
 			if !slices.Equal(jobs[0].Warnings, c.want) {
