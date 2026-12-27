@@ -51,8 +51,8 @@ can read them with.
    - `[tmdb]` `language`: of the titles
    - `[musicbrainz]` `countries`: which edition of an album is preferred
    - `[encode]` `encoder`: the default works everywhere, but takes hours for a movie. With an
-     NVIDIA card, use `encoder = "nvenc_h265_10bit"` and `encoder_preset = "slow"`. Or keep the
-     full size with `enabled = false`.
+     NVIDIA card, use `encoder = "nvenc_h265_10bit"`, `encoder_preset = "slow"`, `quality_hd = 25`
+     and `quality_uhd = 25`. Or keep the full size with `enabled = false`.
    - `[ai]`: optional, helps with episodes. `enabled = true` needs [Ollama](https://ollama.com)
      with the model.
 6. **Check it**: `doener doctor` looks for tools, drive, keys and directories, and lists
@@ -311,6 +311,8 @@ Each can be read from a file (`*_file` settings), which suits sops.
                 # for an NVIDIA card
                 encoder = "nvenc_h265_10bit";
                 encoder_preset = "slow";
+                quality_hd = 25;
+                quality_uhd = 25;
             };
             library = {
                 movies = "/path/to/movies";

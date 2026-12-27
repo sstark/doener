@@ -174,10 +174,11 @@ encoder_preset = "medium"
 # e.g. main10; auto fits the encoder.
 encoder_profile = "auto"
 # Constant quality for DVD, Blu-ray and UHD. Lower is better and larger; two
-# steps are clearly visible in the size.
+# steps are clearly visible in the size. The numbers mean something else for every
+# encoder; these are for x265. For NVENC, 20, 25 and 25 are a good start.
 quality_sd = 20
-quality_hd = 25
-quality_uhd = 25
+quality_hd = 22
+quality_uhd = 24
 # Audio encoder of HandBrake: eac3, ac3, opus, ... or copy = as on the disc (PCM
 # becomes FLAC). Lossless audio is often larger than the video. More than 5.1
 # channels become 5.1. DTS tracks that are also part of a DTS-HD track are always
