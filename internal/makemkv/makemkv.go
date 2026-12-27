@@ -325,11 +325,18 @@ func (c *Client) Rip(ctx context.Context, source, dir string, titles []int) ([]s
 	return problems, failed
 }
 
-// Select returns the titles worth ripping, or nil for all. Copy-protected
-// discs repeat the movie as many playlists with shuffled segments; from each
-// such group only the first few are kept, the one marked by MakeMKV first.
-// Repeats are left out as well.
-func (d *Disc) Select(maxPermutations int) []int {
+// Shuffled returns how many titles are in the largest group that plays the same
+// segments in different order.
+func (d *Disc) Shuffled() (most int) {
+	for _, g := range d.groups() {
+		most = max(most, len(g))
+	}
+	return most
+}
+
+// groups puts titles together that play the same segments in different order,
+// and leaves out repeats.
+func (d *Disc) groups() (out [][]Title) {
 	groups := map[string][]Title{}
 	var order []string
 	repeats := d.Repeats()
@@ -349,22 +356,38 @@ func (d *Disc) Select(maxPermutations int) []int {
 		}
 		groups[key] = append(groups[key], t)
 	}
-	var ids []int
 	for _, key := range order {
-		g := groups[key]
-		slices.SortStableFunc(g, func(a, b Title) int { return marked(b) - marked(a) })
+		out = append(out, groups[key])
+	}
+	return out
+}
+
+// Select returns the titles worth ripping, or nil for all. Copy-protected
+// discs repeat the movie as many playlists with shuffled segments, of which
+// only one is right. Those in right are known to be; from a group without any
+// of them only the first few are kept, the one marked by MakeMKV first. guessed
+// is the size of the largest such group. Repeats are left out as well.
+func (d *Disc) Select(maxPermutations int, right []int) (ids []int, guessed int) {
+	for _, g := range d.groups() {
 		if maxPermutations > 0 && len(g) > maxPermutations {
-			g = g[:maxPermutations]
+			known := slices.DeleteFunc(slices.Clone(g), func(t Title) bool { return !slices.Contains(right, t.ID) })
+			if n := len(known); n > 0 && n <= maxPermutations {
+				g = known
+			} else {
+				guessed = max(guessed, len(g))
+				slices.SortStableFunc(g, func(a, b Title) int { return marked(b) - marked(a) })
+				g = g[:maxPermutations]
+			}
 		}
 		for _, t := range g {
 			ids = append(ids, t.ID)
 		}
 	}
 	if len(ids) == len(d.Titles) {
-		return nil
+		return nil, guessed
 	}
 	slices.Sort(ids)
-	return ids
+	return ids, guessed
 }
 
 // Repeats returns titles that have nothing of their own: files that are also

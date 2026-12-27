@@ -3,6 +3,7 @@ package makemkv
 import (
 	"os"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -19,15 +20,15 @@ func TestSelect(t *testing.T) {
 		{ID: 0, Seconds: 7000, Segments: "1,2,3"}, {ID: 1, Seconds: 7000, Segments: "2,1,3"},
 		{ID: 2, Seconds: 7000, Segments: "3,1-2", Comment: "FPL_MainFeature"}, {ID: 3, Seconds: 300, Segments: "9"},
 	}}
-	if got := d.Select(2); !reflect.DeepEqual(got, []int{0, 2, 3}) {
+	if got, _ := d.Select(2, nil); !reflect.DeepEqual(got, []int{0, 2, 3}) {
 		t.Error(got)
 	}
-	if got := d.Select(3); got != nil {
+	if got, _ := d.Select(3, nil); got != nil {
 		t.Error(got)
 	}
 	// Episodes on a DVD look the same but are not.
 	d.Type = "DVD disc"
-	if got := d.Select(2); got != nil {
+	if got, _ := d.Select(2, nil); got != nil {
 		t.Error(got)
 	}
 }
@@ -60,8 +61,11 @@ func TestDrives(t *testing.T) {
 	}
 }
 
-func TestInception(t *testing.T) {
-	b, err := os.ReadFile("testdata/inception.txt")
+// load reads the output of MakeMKV for a real disc. All but inception.txt are
+// shortened from https://github.com/TheDiscDb/data (MIT license).
+func load(t *testing.T, name string) *Disc {
+	t.Helper()
+	b, err := os.ReadFile("testdata/" + name)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -70,9 +74,46 @@ func TestInception(t *testing.T) {
 		kind, rest, _ := strings.Cut(strings.TrimSpace(line), ":")
 		d.set(kind, splitFields(rest))
 	}
+	return d
+}
+
+func find(t *testing.T, d *Disc, source string) int {
+	t.Helper()
+	i := slices.IndexFunc(d.Titles, func(t Title) bool { return t.Source == source })
+	if i < 0 {
+		t.Fatal("no title", source)
+	}
+	return d.Titles[i].ID
+}
+
+func TestFakePlaylists(t *testing.T) {
+	d := load(t, "john-wick-2.txt")
+	if n := d.Shuffled(); n != 321 {
+		t.Error(n)
+	}
+	movie := find(t, d, "00440.mpls")
+	length := d.Titles[slices.IndexFunc(d.Titles, func(t Title) bool { return t.ID == movie })].Seconds
+	long := func(ids []int) (n int) {
+		for _, x := range d.Titles {
+			if x.Seconds == length && slices.Contains(ids, x.ID) {
+				n++
+			}
+		}
+		return n
+	}
+	if got, guessed := d.Select(3, nil); slices.Contains(got, movie) || guessed != 321 || long(got) != 3 {
+		t.Error(got, guessed)
+	}
+	if got, guessed := d.Select(3, []int{movie}); !slices.Contains(got, movie) || guessed != 0 || long(got) != 1 {
+		t.Error(got, guessed)
+	}
+}
+
+func TestInception(t *testing.T) {
+	d := load(t, "inception.txt")
 	// 1 is the movie with the clips cut in, 16 the movie, 17 to 29 the clips again.
 	want := []int{0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 30}
-	if got := d.Select(3); len(d.Titles) != 31 || !reflect.DeepEqual(got, want) {
+	if got, _ := d.Select(3, nil); len(d.Titles) != 31 || !reflect.DeepEqual(got, want) {
 		t.Error(len(d.Titles), got)
 	}
 	if got := d.WithClips(); !reflect.DeepEqual(got, []int{1}) {

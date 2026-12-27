@@ -44,6 +44,9 @@ type Disc struct {
 	Year    int
 	Number  int
 	Matches map[int]Match // by index into the titles asked for
+	// Same are the titles in Matches that also have the same playlist. Others
+	// may only look alike.
+	Same []int
 }
 
 const fields = `title year type externalids{tmdb} releases{discs{index titles{duration size sourceFile item{title type season episode}}}}`
@@ -226,6 +229,9 @@ func (c *Client) Lookup(ctx context.Context, titles []Title) (*Disc, error) {
 					}
 					if raw.Item != nil {
 						out.Matches[i] = raw.match()
+						if t.Source != "" && raw.Source == t.Source {
+							out.Same = append(out.Same, i)
+						}
 					}
 				}
 				if hits > bestHits && hits*2 >= len(long) {

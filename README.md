@@ -228,6 +228,11 @@ everything only once (`copy_first`). That needs space for the disc and the title
 space, or if the copy fails, the titles are ripped directly. Titles that only repeat
 others, such as "play all" for the extras, are left out.
 
+As a copy protection, some Blu-rays have hundreds of playlists with the scenes of the movie in
+different order, and only one is right. doener then asks TheDiscDB before ripping. If that
+doesn't know, the first few are ripped (`max_permutations`), and there is a warning to check that
+the scenes are not jumbled.
+
 ## Sets of several discs
 
 Put the discs in one by one, in any order. Each is filed on its own, nothing waits for the

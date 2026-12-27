@@ -49,7 +49,7 @@ func TestSameSize(t *testing.T) {
 	}))
 	defer srv.Close()
 	d, err := (&Client{srv.URL}).Lookup(context.Background(), []Title{{5, 10143, "00101.mpls"}, {5, 10143, "00100.mpls"}})
-	if err != nil || d == nil || len(d.Matches) != 1 || d.Matches[1].Type != "MainMovie" {
+	if err != nil || d == nil || len(d.Matches) != 1 || d.Matches[1].Type != "MainMovie" || !reflect.DeepEqual(d.Same, []int{1}) {
 		t.Error(d, err)
 	}
 }

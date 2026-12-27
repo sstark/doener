@@ -37,7 +37,8 @@ min_length = 120
 # Give up when MakeMKV is silent for this long.
 stall_minutes = 30
 # Some Blu-rays carry hundreds of fake playlists that shuffle the same video
-# segments. Rip at most this many of such look-alikes.
+# segments. If TheDiscDB doesn't know the right one, rip at most this many of such
+# look-alikes and warn.
 max_permutations = 3
 # Titles of a Blu-ray often share the same video, e.g. two cuts of a movie. If so,
 # copy the whole disc to staging first, decrypted, and make the titles from that,

@@ -9,6 +9,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"syscall"
 	"testing"
@@ -16,6 +17,7 @@ import (
 	"time"
 
 	"github.com/sstark/doener/internal/config"
+	"github.com/sstark/doener/internal/discdb"
 	"github.com/sstark/doener/internal/identify"
 	"github.com/sstark/doener/internal/jellyfin"
 	"github.com/sstark/doener/internal/job"
@@ -1116,5 +1118,81 @@ func TestHiddenTrack(t *testing.T) {
 	out, _ := exec.Command("metaflac", "--show-tag=TRACKNUMBER", "--show-tag=TRACKTOTAL", f.dir+"/music/Me/Mine/00 - Hidden Track.flac").Output()
 	if strings.TrimSpace(string(out)) != "TRACKNUMBER=0\nTRACKTOTAL=2" {
 		t.Errorf("%s", out)
+	}
+}
+
+func TestFakePlaylists(t *testing.T) {
+	f := setup(t)
+	// Four playlists play the same scenes, and the last is the right one.
+	f.disc("DUNE", 40, 40, 40, 40)
+	script, err := os.ReadFile(f.e.Config.MakeMKV.Command)
+	if err != nil {
+		t.Fatal(err)
+	}
+	src := filepath.Dir(strings.Fields(strings.SplitAfter(string(script), "cat ")[1])[0])
+	info, _ := os.ReadFile(src + "/info")
+	text := strings.Replace(string(info), "DVD disc", "Blu-ray disc", 1)
+	for i, s := range []string{"1,2,3", "2,1,3", "3,2,1", "1,3,2"} {
+		text += fmt.Sprintf("TINFO:%d,16,0,\"0010%[1]d.mpls\"\nTINFO:%[1]d,26,0,\"%s\"\n", i, s)
+	}
+	if err := os.WriteFile(src+"/info", []byte(text), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	// Like MakeMKV, rip only the wanted title.
+	fake := fmt.Sprintf(`#!/bin/sh
+case "$*" in
+*" info "*) cat %[1]s/info;;
+*" mkv "*) for d; do n=$last; last=$d; done
+	case $n in
+	all) cp %[1]s/*.mkv "$d";;
+	*) cp %[1]s/title_t0$n.mkv "$d";;
+	esac;;
+esac
+`, src)
+	if err := writeScript(f.e.Config.MakeMKV.Command, fake); err != nil {
+		t.Fatal(err)
+	}
+	reply := ""
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { fmt.Fprint(w, reply) }))
+	defer srv.Close()
+	disc, err := f.e.MKV.Info(t.Context(), "dev:/dev/null")
+	if err != nil {
+		t.Fatal(err)
+	}
+	check := func(want []int, why string) {
+		t.Helper()
+		right, reason := f.e.rightTitles(t.Context(), disc)
+		if !slices.Equal(right, want) || !strings.Contains(reason, why) || (why == "") != (reason == "") {
+			t.Error(right, reason)
+		}
+	}
+	check(nil, "turned off")
+	f.e.ID.Discs = &discdb.Client{URL: srv.URL}
+	reply = `{"data":{"mediaItems":{"nodes":[]}}}`
+	check(nil, "doesn't know")
+
+	f.rip()
+	jobs, _ := f.e.Store.List()
+	j := jobs[len(jobs)-1]
+	if len(j.Warnings) == 0 || !strings.Contains(j.Warnings[0], "4 playlists") || !strings.Contains(j.Warnings[0], "doesn't know") {
+		t.Errorf("%q", j.Warnings)
+	}
+	if err := f.e.Store.Delete(j.ID); err != nil {
+		t.Fatal(err)
+	}
+	os.RemoveAll(j.Dir) // the next job gets the same name
+
+	title := func(n int, item string) string {
+		return fmt.Sprintf(`{"duration":"0:40:00","size":1000,"sourceFile":"0010%d.mpls","item":%s}`, n, item)
+	}
+	reply = `{"data":{"mediaItems":{"nodes":[{"title":"Dune","year":1984,"type":"Movie","releases":[{"discs":[{"index":1,"titles":[` +
+		title(0, "null") + "," + title(1, `{"title":"Decoy","type":"Other"}`) + "," + title(2, "null") + "," +
+		title(3, `{"title":"Dune","type":"MainMovie"}`) + `]}]}]}]}}}`
+	check([]int{3}, "")
+	f.rip()
+	jobs, _ = f.e.Store.List()
+	j = jobs[len(jobs)-1]
+	if len(j.Warnings) > 0 || len(j.Files) != 1 || j.Files[0].Title != 3 {
+		t.Errorf("%q %v", j.Warnings, j.Files)
 	}
 }

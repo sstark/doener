@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/sstark/doener/internal/cdda"
+	"github.com/sstark/doener/internal/discdb"
 	"github.com/sstark/doener/internal/drive"
 	"github.com/sstark/doener/internal/identify"
 	"github.com/sstark/doener/internal/job"
@@ -104,7 +105,17 @@ func (e *Engine) ripVideo(ctx context.Context, dev string) error {
 	if earlier == nil && e.duplicate(disc.Fingerprint()) {
 		return nil
 	}
-	selected := disc.Select(e.Config.MakeMKV.MaxPermutations)
+	most := e.Config.MakeMKV.MaxPermutations
+	var right []int
+	reason := ""
+	shuffled := disc.Shuffled()
+	if most > 0 && shuffled > most && earlier == nil {
+		log.Printf("%s has %d playlists with the same scenes in different order, asking TheDiscDB which one is right", cmp.Or(disc.Name, disc.Label), shuffled)
+		if right, reason = e.rightTitles(ctx, disc); ctx.Err() != nil {
+			return ctx.Err()
+		}
+	}
+	selected, guessed := disc.Select(most, right)
 	var extras, mixed []int
 	if earlier != nil {
 		selected = earlier.LeftOut
@@ -152,7 +163,7 @@ func (e *Engine) ripVideo(ctx context.Context, dev string) error {
 		j.Logf("left out %d titles that only repeat others", repeats)
 	}
 	if n := len(disc.Titles) - len(wanted) - repeats - len(extras) - len(mixed); n > 0 && earlier == nil {
-		j.Warnings = append(j.Warnings, fmt.Sprintf("%d of %d titles were left out as look-alikes; check that the right version was ripped", n, len(disc.Titles)))
+		j.Logf("left out %d playlists with the same scenes in different order", n)
 	}
 	if err := e.Store.Create(j, e.Config.StagingDir); err != nil {
 		return err
@@ -195,11 +206,52 @@ func (e *Engine) ripVideo(ctx context.Context, dev string) error {
 	if len(warnings) > 0 {
 		warnings = append(warnings, problems...)
 	}
+	if guessed > 0 && reason != "" {
+		warnings = append([]string{fmt.Sprintf("the disc has %d playlists with the same scenes in different order, and only one is right. "+
+			"%s, so only the first %d were ripped. Check that the scenes are not jumbled", guessed, reason, most)}, warnings...)
+	}
 	e.ripped(j.ID, files, warnings)
 	if earlier != nil {
 		e.update(earlier.ID, func(j *job.Job) { j.Extras, j.LeftOut = false, nil })
 	}
 	return nil
+}
+
+// rightTitles asks TheDiscDB which titles are real, on a disc with many fake
+// playlists. reason says why it can't tell, or is empty if it knows the movie
+// or episodes.
+func (e *Engine) rightTitles(ctx context.Context, disc *makemkv.Disc) (right []int, reason string) {
+	if e.ID.Discs == nil {
+		return nil, "TheDiscDB is turned off"
+	}
+	var titles []discdb.Title
+	for _, t := range disc.Titles {
+		titles = append(titles, discdb.Title{Bytes: t.Bytes, Seconds: t.Seconds, Source: t.Source})
+	}
+	d, err := e.ID.Discs.Lookup(ctx, titles)
+	if err != nil {
+		log.Print(err)
+		return nil, "TheDiscDB could not be asked"
+	}
+	if d == nil {
+		return nil, "TheDiscDB doesn't know the disc"
+	}
+	content := map[float64]bool{} // lengths
+	for _, i := range d.Same {
+		if t := d.Matches[i].Type; t == "MainMovie" || t == "Episode" {
+			content[titles[i].Seconds] = true
+		}
+	}
+	for _, i := range d.Same {
+		// Some fakes are listed as "Other".
+		if d.Matches[i].Type != "Other" || !content[titles[i].Seconds] {
+			right = append(right, disc.Titles[i].ID)
+		}
+	}
+	if len(content) == 0 {
+		reason = "TheDiscDB doesn't say which"
+	}
+	return right, reason
 }
 
 // wantsExtras returns the job of a movie or show whose extras the user asked
