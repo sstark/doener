@@ -50,8 +50,9 @@ can read them with.
      audio is removed, except the original language.
    - `[tmdb]` `language`: of the titles
    - `[musicbrainz]` `countries`: which edition of an album is preferred
-   - `[encode]` `encoder`: the default needs an NVIDIA card. Use e.g. `x265_10bit` without
-     one (and an `encoder_preset` that fits), or `enabled = false` to keep the full size.
+   - `[encode]` `encoder`: the default works everywhere, but takes hours for a movie. With an
+     NVIDIA card, use `encoder = "nvenc_h265_10bit"` and `encoder_preset = "slow"`. Or keep the
+     full size with `enabled = false`.
    - `[ai]`: optional, helps with episodes. `enabled = true` needs [Ollama](https://ollama.com)
      with the model.
 6. **Check it**: `doener doctor` looks for tools, drive, keys and directories, and lists
@@ -259,8 +260,8 @@ rest of the set.
 
 ## Encoding
 
-MakeMKV's files have the full size of the disc. HandBrake shrinks the video (H.265 with
-NVENC by default), converts the audio to E-AC3 and packs both with all subtitles and chapters
+MakeMKV's files have the full size of the disc. HandBrake shrinks the video (H.265 on
+the CPU by default), converts the audio to E-AC3 and packs both with all subtitles and chapters
 into one MKV. A movie then has about 4 to 6 GB. DTS tracks that only repeat a part of a DTS-HD
 track are removed. `audio = "copy"` keeps lossless sound, which can take 10 GB and more. DVDs
 are left as they are (`passthrough = ["dvd"]`). The result is only used if length and number
@@ -302,12 +303,9 @@ Each can be read from a file (`*_file` settings), which suits sops.
         settings = {
             tmdb.language = "de-DE";
             encode = {
-                # the defaults
+                # for an NVIDIA card
                 encoder = "nvenc_h265_10bit";
                 encoder_preset = "slow";
-                quality_sd = 20;
-                quality_hd = 25;
-                quality_uhd = 25;
             };
             library = {
                 movies = "/path/to/movies";
