@@ -31,6 +31,7 @@ import (
 )
 
 type Engine struct {
+	poll   time.Duration // how often to look for work
 	Config *config.Config
 	Store  *job.Store
 	ID     *identify.Identifier
@@ -72,13 +73,11 @@ func New(c *config.Config, s *job.Store) (*Engine, error) {
 	if c.AI.Enabled {
 		x.AI = &llm.Client{URL: c.AI.URL, Model: c.AI.Model}
 	}
-	return &Engine{alerts: make(chan string, 10), Config: c, Store: s, ID: x, Art: fanart.New(c.Fanart.URL, fanartKey, c.TMDB.Language), MKV: &makemkv.Client{
+	return &Engine{poll: 2 * time.Second, alerts: make(chan string, 10), Config: c, Store: s, ID: x, Art: fanart.New(c.Fanart.URL, fanartKey, c.TMDB.Language), MKV: &makemkv.Client{
 		Command: c.MakeMKV.Command, MinLength: c.MakeMKV.MinLength,
 		Stall: time.Duration(c.MakeMKV.StallMinutes) * time.Minute,
 	}}, nil
 }
-
-const poll = 2 * time.Second
 
 func sleep(ctx context.Context, d time.Duration) {
 	select {
@@ -236,7 +235,7 @@ func (e *Engine) watch(ctx context.Context, dev string, once bool) {
 				e.notify("swap", "%s is ready for the next disc", dev)
 			}
 		}
-		sleep(ctx, poll)
+		sleep(ctx, e.poll)
 	}
 }
 

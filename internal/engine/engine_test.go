@@ -10,7 +10,9 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/sstark/doener/internal/config"
@@ -80,6 +82,7 @@ type fixture struct {
 }
 
 func setup(t *testing.T) *fixture {
+	t.Parallel()
 	srv := services(t)
 	dir := t.TempDir()
 	c, err := config.Load("/nonexistent", false)
@@ -113,7 +116,17 @@ func setup(t *testing.T) *fixture {
 	if err != nil {
 		t.Fatal(err)
 	}
+	e.poll = 50 * time.Millisecond
 	return &fixture{t, e, dir}
+}
+
+// writeScript writes an executable. Nothing may be started meanwhile: a process
+// of a parallel test would inherit the open file, which then can't be executed
+// ("text file busy").
+func writeScript(path, text string) error {
+	syscall.ForkLock.RLock()
+	defer syscall.ForkLock.RUnlock()
+	return os.WriteFile(path, []byte(text), 0o755)
 }
 
 // disc installs a makemkvcon that serves titles of the given lengths.
@@ -125,7 +138,7 @@ func (f *fixture) disc(label string, minutes ...int) {
 		name := fmt.Sprintf("title_t%02d.mkv", i)
 		info += fmt.Sprintf("TINFO:%d,9,0,\"%d:%02d:00\"\nTINFO:%[1]d,11,0,\"1000\"\nTINFO:%[1]d,27,0,\"%[4]s\"\n", i, m/60, m%60, name)
 		out, err := exec.Command("ffmpeg", "-v", "error", "-f", "lavfi", "-i", "color=s=64x36:r=1", "-t", fmt.Sprint(m*60),
-			"-c:v", "mpeg2video", "-strict", "-1", "-r", "25", src+"/"+name).CombinedOutput()
+			"-c:v", "mpeg2video", "-strict", "-1", src+"/"+name).CombinedOutput() // only one frame per second, which is much faster
 		if err != nil {
 			f.Fatalf("%v: %s", err, out)
 		}
@@ -134,7 +147,7 @@ func (f *fixture) disc(label string, minutes ...int) {
 		f.Fatal(err)
 	}
 	script := fmt.Sprintf("#!/bin/sh\ncase \"$*\" in\n*\" info \"*) cat %[1]s/info;;\n*\" mkv \"*) for d; do :; done; cp %[1]s/*.mkv \"$d\"; echo 'PRGV:1,65536,65536';;\nesac\n", src)
-	if err := os.WriteFile(f.e.Config.MakeMKV.Command, []byte(script), 0o755); err != nil {
+	if err := writeScript(f.e.Config.MakeMKV.Command, script); err != nil {
 		f.Fatal(err)
 	}
 }
@@ -511,14 +524,18 @@ func TestManyLanguages(t *testing.T) {
 	// Put audio in five languages into the "disc".
 	script, _ := os.ReadFile(f.e.Config.MakeMKV.Command)
 	src := filepath.Dir(strings.Fields(strings.SplitAfter(string(script), "cp ")[1])[0])
-	args := []string{"-v", "error", "-y", "-i", src + "/title_t00.mkv", "-f", "lavfi", "-i", "sine=r=48000", "-t", "2400", "-map", "0"}
+	tone := f.dir + "/tone.mka" // repeated, because encoding 40 minutes takes long
+	if out, err := exec.Command("ffmpeg", "-v", "error", "-f", "lavfi", "-i", "sine=r=48000", "-t", "9.6", "-c:a", "ac3", "-b:a", "64k", tone).CombinedOutput(); err != nil {
+		t.Fatalf("%v: %s", err, out)
+	}
+	args := []string{"-v", "error", "-y", "-i", src + "/title_t00.mkv", "-stream_loop", "-1", "-i", tone, "-t", "2400", "-map", "0"}
 	info := ""
 	for i, l := range []string{"eng", "ger", "fre", "jpn", "cze"} {
 		args = append(args, "-map", "1", fmt.Sprintf("-metadata:s:a:%d", i), "language="+l)
 		info += fmt.Sprintf("SINFO:0,%d,1,6202,\"Audio\"\nSINFO:0,%[1]d,3,0,\"%[2]s\"\n", i+1, l)
 	}
 	info += "SINFO:0,9,1,6202,\"Audio\"\nSINFO:0,9,3,0,\"swe\"\n" // which "MakeMKV" leaves out
-	out, err := exec.Command("ffmpeg", append(args, "-c:v", "copy", "-c:a", "ac3", "-b:a", "64k", src+"/new.mkv")...).CombinedOutput()
+	out, err := exec.Command("ffmpeg", append(args, "-c", "copy", src+"/new.mkv")...).CombinedOutput()
 	if err != nil {
 		t.Fatalf("%v: %s", err, out)
 	}
@@ -664,7 +681,7 @@ case "$*" in
 *) exit 1;;
 esac
 `, src, backup)
-		if err := os.WriteFile(f.e.Config.MakeMKV.Command, []byte(script), 0o755); err != nil {
+		if err := writeScript(f.e.Config.MakeMKV.Command, script); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -748,11 +765,13 @@ func TestWatchSize(t *testing.T) {
 	}
 	write(copyDir+"/x", 5e6)
 	write("a.mkv", 1e6)
-	stop := f.e.watchSize(j.ID, "ripping", j.Dir, 100e6)
-	time.Sleep(6 * time.Second)
-	write("b.mkv", 24e6)
-	time.Sleep(25 * time.Second)
-	stop()
+	synctest.Test(t, func(t *testing.T) { // the time in here isn't real
+		stop := f.e.watchSize(j.ID, "ripping", j.Dir, 100e6)
+		time.Sleep(6 * time.Second)
+		write("b.mkv", 24e6)
+		time.Sleep(25 * time.Second)
+		stop()
+	})
 	if p := f.get(j.ID).Progress; !strings.HasPrefix(p, "ripping 25%, 1 MB/s, 1 min left") {
 		t.Error(p)
 	}
@@ -772,7 +791,7 @@ case "$*" in
 *) exit 1;;
 esac
 `, src)
-		if err := os.WriteFile(f.e.Config.MakeMKV.Command, []byte(script), 0o755); err != nil {
+		if err := writeScript(f.e.Config.MakeMKV.Command, script); err != nil {
 			t.Fatal(err)
 		}
 		return src + "/calls"
@@ -806,7 +825,7 @@ func TestSideBySide(t *testing.T) {
 	f.e.Config.Encode.Passthrough = nil
 	f.e.Config.Encode.Command = f.dir + "/HandBrakeCLI" // one that takes forever
 	script := "#!/bin/sh\necho x >>" + f.dir + "/started\nexec sleep 600\n"
-	if err := os.WriteFile(f.e.Config.Encode.Command, []byte(script), 0o755); err != nil {
+	if err := writeScript(f.e.Config.Encode.Command, script); err != nil {
 		t.Fatal(err)
 	}
 	ctx, cancel := context.WithCancel(context.Background())
@@ -845,8 +864,8 @@ func TestSideBySide(t *testing.T) {
 	cd := f.cd("abc-", nil)
 	wait("the CD", func() bool { return state(cd.ID) == job.Done })
 	f.answer(two, "all") // has to wait for the other movie now
-	time.Sleep(2 * poll)
-	if b, _ := os.ReadFile(f.dir + "/started"); string(b) != "x\n" || state(two) != job.Ready {
+	time.Sleep(2 * f.e.poll)
+	if b, _ := os.ReadFile(f.dir + "/started"); string(b) != "x\n" || state(two) != job.Ready || f.get(two).Started {
 		t.Errorf("%q %s", b, state(two))
 	}
 }

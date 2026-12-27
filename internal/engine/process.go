@@ -52,7 +52,7 @@ func (e *Engine) work(ctx context.Context, quit <-chan struct{}) {
 				default:
 				}
 				if !e.step(ctx, lane) {
-					sleep(ctx, poll)
+					sleep(ctx, e.poll)
 				}
 			}
 		})
