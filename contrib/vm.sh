@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# Tries the package from "make deb" with real discs, in a fresh virtual machine:
+# Tries the package from "make deb" or "make rpm" with real discs, in a fresh virtual machine:
 #
-#   contrib/vm.sh debian|ubuntu [command]
+#   contrib/vm.sh debian|ubuntu|fedora [command]
 #
 # It has MakeMKV, the optical drive, a copy of your configuration with the keys, and
 # an empty library. When its shell ends, everything in it is gone.
@@ -20,21 +20,34 @@ case ${1:-} in
 # Not genericcloud: its kernel has no drivers for optical drives.
 debian) url=https://cloud.debian.org/images/cloud/trixie/latest image=debian-13-generic-amd64.qcow2 sums=SHA512SUMS ;;
 ubuntu) url=https://cloud-images.ubuntu.com/releases/26.04/release image=ubuntu-26.04-server-cloudimg-amd64.img sums=SHA256SUMS ;;
+fedora) url=https://download.fedoraproject.org/pub/fedora/linux/releases/45/Cloud/x86_64/images image=Fedora-Cloud-Base-Generic-45-1.4.x86_64.qcow2 sums=Fedora-Cloud-45-1.4-x86_64-CHECKSUM ;;
 *) sed -n '2,/^set/s/^# \{0,1\}//p' "$0" >&2; exit 2 ;;
 esac
 distro=$1
 shift
-debs=(dist/doener_*_amd64.deb)
-[[ -f ${debs[0]} ]] || { echo 'there is no package, run "make deb" first' >&2; exit 1; }
+# prepare is only done once, before MakeMKV is installed.
+if [[ $distro == fedora ]]; then
+	type=rpm admins=wheel packages=(dist/doener-*.x86_64.rpm)
+	# shellcheck disable=SC2016 # for the machine
+	prepare='sudo dnf install -y -q "https://mirrors.rpmfusion.org/free/fedora/rpmfusion-free-release-$(rpm -E %fedora).noarch.rpm"'
+	install='sudo dnf install -y --allowerasing ./doener-*.rpm'
+else
+	type=deb admins=sudo packages=(dist/doener_*_amd64.deb)
+	prepare=true
+	install='sudo apt-get update -qq && sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq ./doener_*.deb'
+fi
+[[ -f ${packages[0]} ]] || { echo "there is no package, run \"make $type\" first" >&2; exit 1; }
 
 umask 077
 mkdir -p "$cache"
 if [[ ! -f $cache/$image ]]; then
 	echo "downloading $image"
 	curl -fL --progress-bar -o "$cache/$image.part" "$url/$image"
-	want=$(curl -fsSL "$url/$sums" | awk -v f="$image" '$2 == f || $2 == "*" f { print $1 }')
-	tool=${sums%S} # SHA512SUMS -> sha512sum
-	got=$("${tool,,}" "$cache/$image.part")
+	# "sum  file", "sum *file", or "SHA256 (file) = sum" on Fedora
+	want=$(curl -fsSL "$url/$sums" | awk -v f="$image" '$2 == f || $2 == "*" f { print $1 } $2 == "(" f ")" { print $4 }')
+	tool=sha256sum
+	[[ $sums != SHA512* ]] || tool=sha512sum
+	got=$("$tool" "$cache/$image.part")
 	[[ -n $want && ${got%% *} == "$want" ]] || { echo "wrong checksum of $image" >&2; exit 1; }
 	mv "$cache/$image.part" "$cache/$image"
 fi
@@ -54,7 +67,7 @@ cat >"$run/user-data" <<EOF
 users:
   - name: $(id -un)
     homedir: $HOME
-    groups: [sudo, cdrom]
+    groups: [$admins, cdrom]
     shell: /bin/bash
     sudo: ALL=(ALL) NOPASSWD:ALL
     ssh_authorized_keys: ["$(cat "$cache/key.pub")"]
@@ -95,6 +108,7 @@ if [[ ! -f $makemkv ]]; then
 	qemu-img create -q -f qcow2 -b "$cache/$image" -F qcow2 "$run/makemkv.qcow2" 200G
 	start "$run/makemkv.qcow2"
 	echo "installing MakeMKV, only this time"
+	"${ssh[@]}" -n "$prepare"
 	scp -q -P "$port" "${options[@]}" contrib/install-makemkv.sh 127.0.0.1:
 	"${ssh[@]}" -t 'sh install-makemkv.sh && rm install-makemkv.sh'
 	"${ssh[@]}" -n 'sudo poweroff' || true
@@ -115,8 +129,8 @@ fi
 qemu-img create -q -f qcow2 -b "$makemkv" -F qcow2 "$run/disk.qcow2"
 start "$run/disk.qcow2" "${args[@]}"
 
-scp -q -P "$port" "${options[@]}" "${debs[@]}" 127.0.0.1:
-"${ssh[@]}" -n 'sudo apt-get update -qq && sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq ./doener_*.deb >install.log 2>&1 || { tail -n 20 install.log; exit 1; }'
+scp -q -P "$port" "${options[@]}" "${packages[@]}" 127.0.0.1:
+"${ssh[@]}" -n "{ $install; } >install.log 2>&1 || { tail -n 20 install.log; exit 1; }"
 if [[ -f $config ]]; then
 	# /run is in memory. The keys go through the pipe, so they are in no argument either.
 	# shellcheck disable=SC2016 # $USER is for the machine

@@ -327,7 +327,7 @@ changing dependencies, update `vendorHash` in `nix/package.nix`.
 Debian, Ubuntu and Fedora: installing, updating, the tests with only the tools that the package
 depends on, and removing. They need Docker, and nfpm from `nix develop`.
 
-`contrib/vm.sh debian` (or `ubuntu`) starts a fresh virtual machine to try the package with real
+`contrib/vm.sh debian` (or `ubuntu`, `fedora`) starts a fresh virtual machine to try the package with real
 discs. It has MakeMKV, the optical drive, a copy of your configuration and an empty library, and
 is thrown away when you leave its shell. The keys from your configuration are only in its memory.
 For the drive, stop doener on your own machine first.
