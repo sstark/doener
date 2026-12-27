@@ -35,6 +35,10 @@ contents:
     dst: /usr/share/zsh/vendor-completions/_doener
   - src: build/deb/doener.fish
     dst: /usr/share/fish/vendor_completions.d/doener.fish
+  - src: contrib/install-makemkv.sh
+    dst: /usr/share/doener/install-makemkv.sh
+    file_info:
+      mode: 0755
   - src: README.md
     dst: /usr/share/doc/doener/README.md
   - src: internal/config/example.toml

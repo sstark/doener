@@ -77,35 +77,11 @@ sudo dnf install https://mirrors.rpmfusion.org/free/fedora/rpmfusion-free-releas
 sudo dnf install --allowerasing ffmpeg flac HandBrake-cli cdparanoia chromaprint-tools util-linux libnotify
 ```
 
-**MakeMKV** is in none of them and has to be built. Download `makemkv-oss` and `makemkv-bin`
-from the [MakeMKV forum](https://forum.makemkv.com/forum/viewtopic.php?f=3&t=224), unpack both
-and install what they need:
-
-```
-# Debian and Ubuntu
-sudo apt install build-essential pkg-config libssl-dev libexpat1-dev libavcodec-dev zlib1g-dev less
-# Fedora
-sudo dnf install gcc gcc-c++ make nasm openssl-devel expat-devel zlib-devel less tar xz
-```
-
-On Fedora, ffmpeg is too new for MakeMKV 2.1.0. Unpack the source of
-[ffmpeg 8](https://ffmpeg.org/releases/) as well, and build it only for MakeMKV. It isn't
-installed on the system and can be deleted afterwards:
-
-```
-cd ffmpeg-8.*/
-./configure --prefix=/tmp/ffmpeg8 --enable-pic --disable-autodetect --disable-programs --disable-doc
-make -j$(nproc) && make install
-export PKG_CONFIG_PATH=/tmp/ffmpeg8/lib/pkgconfig
-cd ..
-```
-
-Then, everywhere:
-
-```
-cd makemkv-oss-*/ && ./configure --disable-gui && make && sudo make install
-cd ../makemkv-bin-*/ && make && sudo make install && sudo ldconfig
-```
+**MakeMKV** is in none of them and has to be built.
+[contrib/install-makemkv.sh](contrib/install-makemkv.sh) downloads, checks, builds and installs
+it, and asks you to accept MakeMKV's license. Run it again to update. The Debian package has it
+in `/usr/share/doener`. On Fedora it takes some minutes longer, because MakeMKV needs an older
+ffmpeg there, which gets built only for that.
 
 ### Running as a service
 
@@ -347,6 +323,11 @@ changing dependencies, update `vendorHash` in `nix/package.nix`.
 `make deb` builds the Debian package and `make test-deb` tests it in clean containers of Debian
 and Ubuntu: installing, updating, the tests with only the tools that the package depends on, and
 removing. They need Docker, and nfpm from `nix develop`.
+
+`contrib/vm.sh debian` (or `ubuntu`) starts a fresh virtual machine to try the package with real
+discs. It has MakeMKV, the optical drive, a copy of your configuration and an empty library, and
+is thrown away when you leave its shell. The keys from your configuration are only in its memory.
+For the drive, stop doener on your own machine first.
 
 To make a release, raise `version` in `nix/package.nix` (nothing else contains it) and
 commit. `make tag` tags the commit, `make dist` runs the tests and puts static binaries, the

@@ -34,6 +34,9 @@
                         cdparanoia
                         chromaprint
                         nfpm
+                        qemu_kvm
+                        xorriso
+                        python3
                     ];
                 };
             });
