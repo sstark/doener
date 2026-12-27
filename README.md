@@ -80,8 +80,7 @@ sudo dnf install --allowerasing ffmpeg flac HandBrake-cli cdparanoia chromaprint
 **MakeMKV** is in none of them and has to be built.
 [contrib/install-makemkv.sh](contrib/install-makemkv.sh) downloads, checks, builds and installs
 it, and asks you to accept MakeMKV's license. Run it again to update. The Debian package has it
-in `/usr/share/doener`. On Fedora it takes some minutes longer, because MakeMKV needs an older
-ffmpeg there, which gets built only for that.
+in `/usr/share/doener`.
 
 ### Running as a service
 
