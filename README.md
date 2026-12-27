@@ -258,7 +258,8 @@ rest of the set.
   could belong to several albums, one answer settles the whole set. `doener status` lists
   which CDs of a set are missing. Without MusicBrainz, the disc number is taken from titles
   like "The Wall (Disc 1)", or doener asks.
-- **Shows**: episodes continue where the previous disc ended.
+- **Shows**: episodes continue where the previous disc ended. The messages and `doener status`
+  tell which part of the season a finished disc has, e.g. "episodes 1–4 of 10".
 - **Movies on two discs**: if the longest title is much too short, doener asks whether it is
   a part of the movie or bonus material. Parts become `Title (Year) - part1.mkv` and
   `- part2.mkv`, which Jellyfin plays as one movie. They are not joined.

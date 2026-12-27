@@ -101,6 +101,9 @@ func note(j *job.Job) string {
 		if w := j.OpenWarnings(); len(w) > 0 {
 			return "warning: " + w[0]
 		}
+		if j.State == job.Prepared {
+			return j.Identity.Episodes()
+		}
 	}
 	return j.Progress
 }

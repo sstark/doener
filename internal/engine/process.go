@@ -261,7 +261,7 @@ func (e *Engine) prepare(ctx context.Context, j *job.Job) error {
 		return nil
 	}
 	if !e.Config.Library.AutoPublish {
-		e.notify("done", "%s is finished in %s (doener publish %s)", j.Name(), j.Dir, j.ID)
+		e.notify("done", "%s is finished in %s (doener publish %s)", nameWithEpisodes(j), j.Dir, j.ID)
 	}
 	return nil
 }
@@ -351,9 +351,17 @@ func (e *Engine) publish(ctx context.Context, j *job.Job) error {
 			missing += map[bool]string{true: "; still missing: disc ", false: ", "}[i == 0] + strconv.Itoa(n)
 		}
 	}
-	e.notify("done", "%s is in the library%s", j.Name(), missing)
+	e.notify("done", "%s is in the library%s", nameWithEpisodes(j), missing)
 	e.scanDue = e.scanDue || filed > 0
 	return nil
+}
+
+// nameWithEpisodes shows that there may be more discs of the season.
+func nameWithEpisodes(j *job.Job) string {
+	if s := j.Identity.Episodes(); s != "" {
+		return j.Name() + " (" + s + ")"
+	}
+	return j.Name()
 }
 
 // move brings one file to the library.

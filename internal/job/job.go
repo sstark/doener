@@ -4,7 +4,9 @@ package job
 import (
 	"fmt"
 	"regexp"
+	"slices"
 	"strconv"
+	"strings"
 	"time"
 )
 
@@ -172,15 +174,16 @@ func (d *Decision) Merge(n Decision) {
 
 // Identity is the final result of the identification.
 type Identity struct {
-	Type   string         `json:"type"`
-	TMDBID int            `json:"tmdb_id,omitempty"`
-	Title  string         `json:"title"`
-	Year   int            `json:"year,omitempty"`
-	Season int            `json:"season,omitempty"`
-	Disc   int            `json:"disc,omitempty"`
-	Items  map[int]Item   `json:"items"` // by File.Title
-	Album  *AlbumIdentity `json:"album,omitempty"`
-	Source string         `json:"source"` // how we know
+	Type     string         `json:"type"`
+	TMDBID   int            `json:"tmdb_id,omitempty"`
+	Title    string         `json:"title"`
+	Year     int            `json:"year,omitempty"`
+	Season   int            `json:"season,omitempty"`
+	Disc     int            `json:"disc,omitempty"`
+	InSeason int            `json:"episodes_in_season,omitempty"` // how many there are, 0 = unknown
+	Items    map[int]Item   `json:"items"`                        // by File.Title
+	Album    *AlbumIdentity `json:"album,omitempty"`
+	Source   string         `json:"source"` // how we know
 
 	Runtime   int      `json:"runtime,omitempty"` // official, in minutes
 	Part      int      `json:"part,omitempty"`    // of a movie on several discs, 0 = whole
@@ -276,6 +279,45 @@ func (j *Job) Name() string {
 		return j.Label
 	}
 	return "unnamed disc"
+}
+
+// Episodes tells which episodes are on the disc, such as "episodes 1–4 of 10",
+// or "" if there are none.
+func (i *Identity) Episodes() string {
+	if i == nil || i.Type != "tv" {
+		return ""
+	}
+	var nums []int
+	for _, item := range i.Items {
+		if item.Role == RoleEpisode {
+			nums = append(nums, item.Episodes...)
+		}
+	}
+	if len(nums) == 0 {
+		return ""
+	}
+	slices.Sort(nums)
+	nums = slices.Compact(nums)
+	var ranges []string
+	for k := 0; k < len(nums); {
+		first := k
+		for k++; k < len(nums) && nums[k] == nums[k-1]+1; k++ {
+		}
+		s := strconv.Itoa(nums[first])
+		if k-first > 1 {
+			s += "–" + strconv.Itoa(nums[k-1])
+		}
+		ranges = append(ranges, s)
+	}
+	text := "episode "
+	if len(nums) > 1 {
+		text = "episodes "
+	}
+	text += strings.Join(ranges, ", ")
+	if nums[len(nums)-1] <= i.InSeason { // some shows are numbered across seasons
+		text += fmt.Sprintf(" of %d", i.InSeason)
+	}
+	return text
 }
 
 var titleWarning = regexp.MustCompile(`^title (\d+)\b`)

@@ -114,6 +114,7 @@ func (x *Identifier) discDB(ctx context.Context, j *job.Job) (*job.Identity, err
 			if err != nil && !errors.Is(err, tmdb.ErrNoKey) && !errors.Is(err, httpx.ErrNotFound) {
 				return nil, err
 			}
+			id.InSeason = len(eps)
 			for t, item := range id.Items {
 				if name := episodeTitle(eps, item.Episodes); name != "" {
 					item.Title = name
@@ -441,6 +442,7 @@ func (x *Identifier) show(ctx context.Context, j *job.Job, l Label, work tmdb.Wo
 			return nil, nil, err
 		}
 	}
+	id.InSeason = len(eps)
 	if j.Decision.Episodes != nil {
 		id.Items = episodeItems(j.Files, j.Decision.Episodes, eps)
 		id.Source = "your answer"

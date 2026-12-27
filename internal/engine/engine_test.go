@@ -341,6 +341,9 @@ func TestShow(t *testing.T) {
 	f.rip()
 	f.want(f.work(), job.Done)
 	f.exists("shows/The Knick/Season 01/The Knick S01E03 - The Busy Flea.mkv")
+	if s := f.get(j.ID).Identity.Episodes(); s != "episodes 1–2 of 3" {
+		t.Error(s)
+	}
 
 	// Taking back the first disc keeps the artwork, as the show is still there.
 	if _, err := Undo(f.e.Store, f.e.Config.Library, j.ID); err != nil {
