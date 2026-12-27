@@ -345,3 +345,8 @@ fanart.tv, MusicBrainz, the Cover Art Archive, GnuDB and AcoustID.
 ## License
 
 MIT, see [LICENSE](LICENSE).
+
+## Disclaimer
+
+Most of this code was written with AI assistance. I use it on my own discs, with my own API
+keys. I take a lot of care to release something useful that won't break my or your system.
