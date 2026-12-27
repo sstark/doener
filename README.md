@@ -232,7 +232,12 @@ Of movies, only the movie is ripped, without making-ofs and trailers. To get the
 movie, run `doener extras <job>`, or `doener mitalles <job>` (see `doener status --all`) and
 insert the disc again: then only the extras are ripped, to `extras/` next to the movie.
 `movie_extras = true` always rips them. A version that is just the movie with extras cut in
-is left out as well. Discs with nothing but extras are kept, and so are the extras of shows.
+is left out as well.
+
+The extras of shows are ripped, because it takes the whole disc to tell them from episodes,
+but they are not encoded, and deleted when the episodes are published. `doener extras <job>`
+keeps them if it comes before that, and otherwise gets them when the disc is inserted again.
+`show_extras = true` always keeps them. Discs with nothing but extras are kept in any case.
 
 ## Titles that share video
 

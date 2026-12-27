@@ -149,7 +149,7 @@ func rootCommand() *cobra.Command {
 		ValidArgsFunction: completeJob(&path, func(j *job.Job) bool { return j.State == job.Prepared && !j.Publish })},
 		func(a *app, _ *cobra.Command, args []string) error { return a.publish(args) })
 	forJob("retry", "Identify or file a job again", func(j *job.Job) bool { return checkRetry(j) == nil }, (*app).retry)
-	forJob("extras", "Get the making-ofs etc. of a movie that were left out",
+	forJob("extras", "Get the making-ofs etc. of a movie or show that were left out",
 		func(j *job.Job) bool { return checkExtras(j) == nil && !j.Extras }, (*app).extras, "mitalles")
 	forJob("undo", "Take a job back out of the library and ask what it is", func(j *job.Job) bool { return j.State == job.Done }, (*app).undo)
 	forJob("clean", "Delete what is left of a job in the staging area",
@@ -192,11 +192,9 @@ func checkRetry(j *job.Job) error {
 func checkExtras(j *job.Job) error {
 	switch {
 	case j.Kind != job.Video || j.State == job.Failed:
-		return errors.New("this is no movie")
+		return errors.New("this is no movie or show")
 	case j.Identity == nil:
 		return errors.New("I don't know yet what it is, see: doener status")
-	case j.Identity.Type != "movie":
-		return errors.New("this is no movie; everything on the disc was ripped")
 	case j.State == job.Done && len(j.LeftOut) == 0:
 		return errors.New("there are no further extras")
 	}

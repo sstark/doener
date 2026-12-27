@@ -419,12 +419,20 @@ func (a *app) retry(j *job.Job) error {
 	return err
 }
 
-// extras asks for the extras of a movie. Those that are still in the staging
-// area are then filed as well, the others come with the next visit of the disc.
+// extras asks for the extras of a movie or show. Those that are still in the
+// staging area are then filed as well, the others come with the next visit of the disc.
 func (a *app) extras(j *job.Job) error {
 	j, err := a.store.Update(j.ID, func(j *job.Job) error {
 		if err := checkExtras(j); err != nil {
 			return err
+		}
+		if j.State == job.Prepared && !j.Extras {
+			// They were skipped and have to be encoded first, but not while
+			// the job is being published.
+			if (j.Publish || a.config.Library.AutoPublish) && !time.Now().Before(j.RetryAt) {
+				return errors.New("it is just being published; try again when it is done")
+			}
+			j.State, j.Error, j.Attempts, j.RetryAt = job.Ready, "", 0, time.Time{}
 		}
 		j.Extras = true
 		j.Logf("the extras are wanted")

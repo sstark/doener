@@ -57,6 +57,9 @@ auto_publish = true
 # Making-ofs, trailers etc. of movies. false = don't even rip them; "doener extras"
 # gets them later for a single movie. A disc with nothing but extras is always kept.
 movie_extras = false
+# The same for discs with episodes of a show. These extras are ripped, because only
+# then it is clear what is an episode, but neither encoded nor kept.
+show_extras = false
 # These directories must exist. doener never creates them itself, so that an
 # unmounted network share is noticed instead of filling up the local disk.
 movies = "~/doener/movies"

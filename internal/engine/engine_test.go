@@ -99,7 +99,7 @@ func setup(t *testing.T) *fixture {
 	}
 	c.MinFreeGB = 0
 	c.Encode.Enabled = false
-	c.Library.MovieExtras = true
+	c.Library.MovieExtras, c.Library.ShowExtras = true, true
 	c.AI.Enabled = false
 	c.Languages.Usual, c.Languages.OnlyUsual = []string{"de", "en"}, true
 	c.Identify.TheDiscDB, c.Identify.Wikidata = "", ""
@@ -850,26 +850,30 @@ func TestWatchSize(t *testing.T) {
 	}
 }
 
-func TestMovieExtras(t *testing.T) {
-	f := setup(t)
-	f.e.Config.Library.MovieExtras = false
-	f.disc("DUNE", 75, 3, 4)   // Dune (2021)
-	install := func() string { // a makemkvcon that saves one title at a time
-		old, _ := os.ReadFile(f.e.Config.MakeMKV.Command)
-		src := filepath.Dir(strings.Fields(strings.SplitAfter(string(old), "cp ")[1])[0])
-		script := fmt.Sprintf(`#!/bin/sh
+// oneByOne replaces makemkvcon by one that saves one title at a time. It
+// returns the file that lists them.
+func (f *fixture) oneByOne() string {
+	f.Helper()
+	old, _ := os.ReadFile(f.e.Config.MakeMKV.Command)
+	src := filepath.Dir(strings.Fields(strings.SplitAfter(string(old), "cp ")[1])[0])
+	script := fmt.Sprintf(`#!/bin/sh
 case "$*" in
 *" info "*) cat %[1]s/info;;
 *" mkv dev:/dev/null "[0-9]*) echo "$6" >>%[1]s/calls; cp "%[1]s/title_t0$6.mkv" "$7";;
 *) exit 1;;
 esac
 `, src)
-		if err := writeScript(f.e.Config.MakeMKV.Command, script); err != nil {
-			t.Fatal(err)
-		}
-		return src + "/calls"
+	if err := writeScript(f.e.Config.MakeMKV.Command, script); err != nil {
+		f.Fatal(err)
 	}
-	calls := install()
+	return src + "/calls"
+}
+
+func TestMovieExtras(t *testing.T) {
+	f := setup(t)
+	f.e.Config.Library.MovieExtras = false
+	f.disc("DUNE", 75, 3, 4) // Dune (2021)
+	calls := f.oneByOne()
 	f.rip()
 	j := f.work()
 	f.want(j, job.Done)
@@ -889,6 +893,86 @@ esac
 	f.rip() // and that was all
 	if jobs, _ := f.e.Store.List(); len(jobs) != 2 {
 		t.Error(len(jobs))
+	}
+}
+
+func TestShowExtras(t *testing.T) {
+	f := setup(t)
+	f.e.Config.Library.ShowExtras = false
+	f.e.Config.Identify.TrustDiscOrder = true
+	f.disc("THE_KNICK_S1_D1", 30, 30, 5, 4)
+	f.rip()
+	j := f.work()
+	f.want(j, job.Done)
+	f.exists("shows/The Knick/Season 01/The Knick S01E01 - Method and Madness.mkv")
+	if len(j.LeftOut) != 2 || exists(j.Dir) || exists(f.dir+"/shows/The Knick/Season 01/extras") {
+		t.Errorf("%v", j.LeftOut)
+	}
+	f.rip() // nothing to do
+	if _, err := f.e.Store.Update(j.ID, func(j *job.Job) error { j.Extras = true; return nil }); err != nil {
+		t.Fatal(err)
+	}
+	calls := f.oneByOne()
+	f.rip()
+	f.want(f.work(), job.Done)
+	if got, _ := os.ReadFile(calls); string(got) != "2\n3\n" {
+		t.Errorf("%s", got)
+	}
+	f.exists("shows/The Knick/Season 01/extras/THE_KNICK_S1_D1 - title 02.mkv", "shows/The Knick/Season 01/extras/THE_KNICK_S1_D1 - title 03.mkv")
+	f.rip() // and that was all
+	if jobs, _ := f.e.Store.List(); len(jobs) != 2 {
+		t.Error(len(jobs))
+	}
+}
+
+// Extras that are asked for during the encoding must not be filed without it.
+func TestExtrasWhileEncoding(t *testing.T) {
+	f := setup(t)
+	f.e.Config.Library.ShowExtras, f.e.Config.Library.AutoPublish = false, false
+	f.e.Config.Identify.TrustDiscOrder = true
+	f.e.Config.Encode.Enabled, f.e.Config.Encode.Passthrough = true, nil
+	f.e.Config.Encode.Command = f.dir + "/HandBrakeCLI"
+	// It copies the title, and waits for a sign before it does so.
+	script := `#!/bin/sh
+[ "$1" = --help ] && exit
+while [ $# -gt 0 ]; do case $1 in -i) in=$2;; -o) out=$2;; esac; shift; done
+touch ` + f.dir + `/started
+until [ -e ` + f.dir + `/go ]; do sleep 0.05; done
+cp "$in" "$out"
+`
+	if err := writeScript(f.e.Config.Encode.Command, script); err != nil {
+		t.Fatal(err)
+	}
+	f.disc("THE_KNICK_S1_D1", 30, 30, 5)
+	f.rip()
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		f.e.drain(context.Background())
+	}()
+	for range 600 {
+		if exists(f.dir + "/started") {
+			break
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
+	jobs, err := f.e.Store.List()
+	if err != nil || len(jobs) != 1 {
+		t.Fatal(jobs, err)
+	}
+	if _, err := f.e.Store.Update(jobs[0].ID, func(j *job.Job) error { j.Extras = true; return nil }); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(f.dir+"/go", nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	<-done
+	j := f.get(jobs[0].ID)
+	f.want(j, job.Prepared)
+	for _, file := range j.Files {
+		if !file.Encoded {
+			t.Errorf("title %d is not encoded", file.Title)
+		}
 	}
 }
 

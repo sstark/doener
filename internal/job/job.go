@@ -45,7 +45,7 @@ type Job struct {
 	TOC         *TOC      `json:"toc,omitempty"`
 	CDText      *CDText   `json:"cd_text,omitempty"`
 
-	// Extras of a movie: whether the user wants them, and the titles on the
+	// Extras of a movie or show: whether the user wants them, and the titles on the
 	// disc that aren't here for that reason.
 	Extras  bool  `json:"extras,omitempty"`
 	LeftOut []int `json:"left_out,omitempty"`

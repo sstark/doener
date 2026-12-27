@@ -130,11 +130,18 @@ func Dest(c config.Library, j *job.Job, f job.File) (root, rel string, err error
 
 // Unwanted reports whether a file is an extra that the user doesn't care about.
 func Unwanted(c config.Library, j *job.Job, f job.File) bool {
-	if c.MovieExtras || j.Extras || j.Identity.Type != "movie" || j.Identity.Items[f.Title].Role != job.RoleExtra {
+	if j.Extras || j.Identity.Items[f.Title].Role != job.RoleExtra {
+		return false
+	}
+	wanted, content := c.MovieExtras, job.RoleMain
+	if j.Identity.Type == "tv" {
+		wanted, content = c.ShowExtras, job.RoleEpisode
+	}
+	if wanted {
 		return false
 	}
 	for _, item := range j.Identity.Items {
-		if item.Role == job.RoleMain {
+		if item.Role == content {
 			return true
 		}
 	}

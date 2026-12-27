@@ -100,14 +100,14 @@ func (e *Engine) ripVideo(ctx context.Context, dev string) error {
 		os.Remove(j.Dir)
 		return err
 	}
-	movie := e.wantsExtras(disc) // the job that the disc was ripped for before
-	if movie == nil && e.duplicate(disc.Fingerprint()) {
+	earlier := e.wantsExtras(disc) // the job that the disc was ripped for before
+	if earlier == nil && e.duplicate(disc.Fingerprint()) {
 		return nil
 	}
 	selected := disc.Select(e.Config.MakeMKV.MaxPermutations)
 	var extras, mixed []int
-	if movie != nil {
-		selected = movie.LeftOut
+	if earlier != nil {
+		selected = earlier.LeftOut
 	} else if !e.Config.Library.MovieExtras {
 		selected, extras, mixed = withoutExtras(disc, selected)
 	}
@@ -143,19 +143,15 @@ func (e *Engine) ripVideo(ctx context.Context, dev string) error {
 	for _, id := range mixed {
 		j.Warnings = append(j.Warnings, fmt.Sprintf("title %d was left out: it seems to be the movie with extras cut in", id))
 	}
-	if movie != nil {
-		bonus := identify.PartBonus
+	if earlier != nil {
 		j.Extras = true
-		j.Decision = job.Decision{Type: "movie", TMDBID: movie.Identity.TMDBID, Part: &bonus, Languages: movie.Identity.Languages}
-		if j.Decision.TMDBID == 0 {
-			j.Decision.Title, j.Decision.Year = movie.Identity.Title, movie.Identity.Year
-		}
+		j.Decision = extrasDecision(earlier)
 	}
 	repeats := len(disc.Repeats())
 	if repeats > 0 {
 		j.Logf("left out %d titles that only repeat others", repeats)
 	}
-	if n := len(disc.Titles) - len(wanted) - repeats - len(extras) - len(mixed); n > 0 && movie == nil {
+	if n := len(disc.Titles) - len(wanted) - repeats - len(extras) - len(mixed); n > 0 && earlier == nil {
 		j.Warnings = append(j.Warnings, fmt.Sprintf("%d of %d titles were left out as look-alikes; check that the right version was ripped", n, len(disc.Titles)))
 	}
 	if err := e.Store.Create(j, e.Config.StagingDir); err != nil {
@@ -200,25 +196,44 @@ func (e *Engine) ripVideo(ctx context.Context, dev string) error {
 		warnings = append(warnings, problems...)
 	}
 	e.ripped(j.ID, files, warnings)
-	if movie != nil {
-		e.update(movie.ID, func(j *job.Job) { j.Extras, j.LeftOut = false, nil })
+	if earlier != nil {
+		e.update(earlier.ID, func(j *job.Job) { j.Extras, j.LeftOut = false, nil })
 	}
 	return nil
 }
 
-// wantsExtras returns the job of a movie whose extras the user asked for, if
-// this is its disc.
+// wantsExtras returns the job of a movie or show whose extras the user asked
+// for, if this is its disc.
 func (e *Engine) wantsExtras(disc *makemkv.Disc) *job.Job {
 	jobs, err := e.Store.List()
 	if err != nil {
 		log.Print(err)
 	}
 	for _, j := range jobs {
-		if j.Fingerprint == disc.Fingerprint() && j.Extras && len(j.LeftOut) > 0 && j.Identity != nil && j.Identity.Type == "movie" {
+		if j.Fingerprint == disc.Fingerprint() && j.Extras && len(j.LeftOut) > 0 && j.Identity != nil {
 			return j
 		}
 	}
 	return nil
+}
+
+// extrasDecision says what the extras are that an earlier job left out.
+func extrasDecision(earlier *job.Job) job.Decision {
+	id := earlier.Identity
+	d := job.Decision{Type: id.Type, TMDBID: id.TMDBID, Languages: id.Languages}
+	if d.TMDBID == 0 {
+		d.Title, d.Year = id.Title, id.Year
+	}
+	if id.Type == "tv" {
+		d.Season, d.Episodes = &id.Season, map[int][]int{}
+		for _, t := range earlier.LeftOut {
+			d.Episodes[t] = []int{} // none
+		}
+	} else {
+		bonus := identify.PartBonus
+		d.Part = &bonus
+	}
+	return d
 }
 
 // withoutExtras reduces the selection to the movie, if the disc has one.

@@ -67,6 +67,7 @@ type Library struct {
 
 	AutoPublish bool `toml:"auto_publish"`
 	MovieExtras bool `toml:"movie_extras"`
+	ShowExtras  bool `toml:"show_extras"`
 }
 
 type Languages struct {

@@ -224,10 +224,10 @@ func exists(path string) bool {
 func (e *Engine) prepare(ctx context.Context, j *job.Job) error {
 	// From here on the answers are final. They may have changed since the
 	// list of jobs was read.
-	ready := false
+	ready, extras := false, false
 	j, err := e.Store.Update(j.ID, func(j *job.Job) error {
 		if ready = j.State == job.Ready; ready {
-			j.Started = true
+			j.Started, extras = true, j.Extras
 		}
 		return nil
 	})
@@ -251,8 +251,15 @@ func (e *Engine) prepare(ctx context.Context, j *job.Job) error {
 	os.RemoveAll(filepath.Join(j.Dir, previewDir))
 	j = e.update(j.ID, func(j *job.Job) {
 		j.State, j.Error, j.Progress, j.Attempts, j.RetryAt = job.Prepared, "", "", 0, time.Time{}
+		if j.Extras != extras { // asked for in the meantime, so they were skipped
+			j.State = job.Ready
+			return
+		}
 		j.Logf("ready to be published")
 	})
+	if j.State != job.Prepared {
+		return nil
+	}
 	if !e.Config.Library.AutoPublish {
 		e.notify("done", "%s is finished in %s (doener publish %s)", j.Name(), j.Dir, j.ID)
 	}
