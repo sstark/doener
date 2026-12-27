@@ -148,7 +148,7 @@ func rootCommand() *cobra.Command {
 	add("jobs", &cobra.Command{Use: "publish [job]", Short: "Move finished jobs to the library, if auto_publish is off", Args: cobra.MaximumNArgs(1),
 		ValidArgsFunction: completeJob(&path, func(j *job.Job) bool { return j.State == job.Prepared && !j.Publish })},
 		func(a *app, _ *cobra.Command, args []string) error { return a.publish(args) })
-	forJob("retry", "Identify or file a job again", func(j *job.Job) bool { return checkRetry(j) == nil }, (*app).retry)
+	forJob("retry", "Identify or file a job again, or get titles that are missing", func(j *job.Job) bool { return checkRetry(j) == nil }, (*app).retry)
 	forJob("extras", "Get the making-ofs etc. of a movie or show that were left out",
 		func(j *job.Job) bool { return checkExtras(j) == nil && !j.Extras }, (*app).extras, "mitalles")
 	forJob("undo", "Take a job back out of the library and ask what it is", func(j *job.Job) bool { return j.State == job.Done }, (*app).undo)
@@ -181,6 +181,8 @@ func rootCommand() *cobra.Command {
 
 func checkRetry(j *job.Job) error {
 	switch {
+	case j.State == job.Done && len(j.Missing()) > 0:
+		return nil
 	case j.State == job.Ripping || j.State == job.Done:
 		return fmt.Errorf("job %s is %s", j.ID, j.State)
 	case len(j.Files) == 0:

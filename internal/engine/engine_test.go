@@ -941,6 +941,72 @@ esac
 	return src + "/calls"
 }
 
+// Titles that could not be read are ripped from the disc later, and only those.
+func TestMissingTitles(t *testing.T) {
+	for name, published := range map[string]bool{"published": true, "not published": false} {
+		t.Run(name, func(t *testing.T) {
+			f := setup(t)
+			f.e.Config.Library.AutoPublish = published
+			f.e.Config.Identify.TrustDiscOrder = true
+			f.disc("THE_KNICK_S1_D1", 30, 30, 30)
+			good, err := os.ReadFile(f.e.Config.MakeMKV.Command)
+			if err != nil {
+				t.Fatal(err)
+			}
+			src := filepath.Dir(strings.Fields(strings.SplitAfter(string(good), "cp ")[1])[0])
+			// The first time, title 1 can't be read.
+			if err := os.Rename(src+"/title_t01.mkv", src+"/bad"); err != nil {
+				t.Fatal(err)
+			}
+			f.rip()
+			j := f.work()
+			if m := j.Missing(); !slices.Equal(m, []int{1}) || len(j.Files) != 2 {
+				t.Fatal(m, j.Files, j.Warnings)
+			}
+			f.rip() // not without being asked
+			if _, err := f.e.Store.Update(j.ID, func(j *job.Job) error { j.Refetch = true; return nil }); err != nil {
+				t.Fatal(err)
+			}
+			calls := f.oneByOne()
+			if err := os.WriteFile(calls, nil, 0o644); err != nil {
+				t.Fatal(err)
+			}
+			// It still can't be read.
+			_ = f.e.ripVideo(context.Background(), "/dev/null")
+			if old := f.get(j.ID); !old.Refetch || len(old.Missing()) != 1 || len(old.Files) != 2 {
+				t.Fatalf("%+v", old)
+			}
+			if err := os.Rename(src+"/bad", src+"/title_t01.mkv"); err != nil {
+				t.Fatal(err)
+			}
+			f.rip()
+			if got, _ := os.ReadFile(calls); string(got) != "1\n1\n" {
+				t.Errorf("%q", got)
+			}
+			last := f.work()
+			old := f.get(j.ID)
+			if old.Refetch || len(old.Missing()) != 0 {
+				t.Errorf("%+v", old)
+			}
+			if published {
+				if last.ID == j.ID || last.Identity == nil || last.Identity.TMDBID != 7 || last.Identity.Season != 1 {
+					t.Errorf("%+v", last)
+				}
+				return
+			}
+			f.want(old, job.Prepared)
+			if len(old.Files) != 3 {
+				t.Fatal(old.Files)
+			}
+			for i, file := range old.Files {
+				if !exists(abs(old, file.Name)) || !slices.Equal(old.Identity.Items[file.Title].Episodes, []int{i + 1}) {
+					t.Errorf("%s: %+v", file.Name, old.Identity.Items[file.Title])
+				}
+			}
+		})
+	}
+}
+
 func TestMovieExtras(t *testing.T) {
 	f := setup(t)
 	f.e.Config.Library.MovieExtras = false

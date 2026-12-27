@@ -244,6 +244,10 @@ from the hole straight outwards and rip it again. For DVDs and Blu-rays the posi
 from what MakeMKV couldn't read, for CDs from the track, so there the ring is wider. It is an
 estimate, and on discs with several layers less exact.
 
+If titles are missing then, run `doener retry <job>` and insert the disc again, or another copy of
+the same edition: only the missing titles are ripped. If the job isn't published yet, they are
+added to it, otherwise they become a new job.
+
 ## Sets of several discs
 
 Put the discs in one by one, in any order. Each is filed on its own, nothing waits for the

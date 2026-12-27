@@ -402,9 +402,16 @@ func (a *app) publish(args []string) error {
 }
 
 func (a *app) retry(j *job.Job) error {
-	_, err := a.store.Update(j.ID, func(j *job.Job) error {
+	j, err := a.store.Update(j.ID, func(j *job.Job) error {
 		if err := checkRetry(j); err != nil {
 			return err
+		}
+		if len(j.Missing()) > 0 {
+			j.Refetch = true
+			if j.State == job.Done || j.State == job.Prepared {
+				j.Logf("the missing titles are wanted")
+				return nil // the rest is fine
+			}
 		}
 		switch {
 		case j.Identity != nil && (j.Question == nil || j.Question.Kind == job.AskExists):
@@ -416,10 +423,16 @@ func (a *app) retry(j *job.Job) error {
 		j.Logf("retry")
 		return nil
 	})
-	if err == nil {
+	if err != nil {
+		return err
+	}
+	if n := len(j.Missing()); n > 0 {
+		fmt.Printf("Insert %s again to get what is missing (%d titles). Only that will be ripped.\n", cmp.Or(j.DiscName, j.Label), n)
+	}
+	if j.State != job.Done && j.State != job.Prepared {
 		a.hint()
 	}
-	return err
+	return nil
 }
 
 // extras asks for the extras of a movie or show. Those that are still in the

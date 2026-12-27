@@ -103,7 +103,7 @@ func (e *Engine) ripVideo(ctx context.Context, dev string) error {
 		os.Remove(j.Dir)
 		return err
 	}
-	earlier := e.wantsExtras(disc) // the job that the disc was ripped for before
+	earlier := e.wantsMore(disc) // the job that the disc was ripped for before
 	if earlier == nil && e.duplicate(disc.Fingerprint()) {
 		return nil
 	}
@@ -120,7 +120,9 @@ func (e *Engine) ripVideo(ctx context.Context, dev string) error {
 	selected, guessed := disc.Select(most, right)
 	var extras, mixed []int
 	if earlier != nil {
-		selected = earlier.LeftOut
+		if selected = earlier.LeftOut; earlier.Refetch {
+			selected = earlier.Missing()
+		}
 	} else if !e.Config.Library.MovieExtras {
 		selected, extras, mixed = withoutExtras(disc, selected)
 	}
@@ -156,7 +158,13 @@ func (e *Engine) ripVideo(ctx context.Context, dev string) error {
 	for _, id := range mixed {
 		j.Warnings = append(j.Warnings, fmt.Sprintf("title %d was left out: it seems to be the movie with extras cut in", id))
 	}
-	if earlier != nil {
+	switch {
+	case earlier == nil:
+	case earlier.Refetch:
+		j.Extras = earlier.Extras
+		j.Decision = missingDecision(earlier)
+		j.Logf("these were missing in job %s", earlier.ID)
+	default:
 		j.Extras = true
 		j.Decision = extrasDecision(earlier)
 	}
@@ -228,11 +236,82 @@ func (e *Engine) ripVideo(ctx context.Context, dev string) error {
 		warnings = append([]string{fmt.Sprintf("the disc has %d playlists with the same scenes in different order, and only one is right. "+
 			"%s, so only the first %d were ripped. Check that the scenes are not jumbled", guessed, reason, most)}, warnings...)
 	}
+	if earlier != nil && earlier.Refetch && e.complete(earlier.ID, j, files, warnings) {
+		return nil
+	}
 	e.ripped(j.ID, files, warnings)
-	if earlier != nil {
+	if earlier != nil && !earlier.Refetch {
 		e.update(earlier.ID, func(j *job.Job) { j.Extras, j.LeftOut = false, nil })
 	}
 	return nil
+}
+
+// complete moves the files of j, titles that were missing, to the earlier job, so
+// that the episodes are identified with all titles of the disc, and drops j. It
+// returns false if the earlier job is already published or being worked on: then
+// j stays on its own.
+func (e *Engine) complete(earlier string, j *job.Job, files []job.File, warnings []string) bool {
+	errBusy := errors.New("busy")
+	// The earlier job is parked as failed meanwhile. Nothing works on it then, and
+	// its files are safe even if doener is interrupted here.
+	old, err := e.Store.Update(earlier, func(old *job.Job) error {
+		switch {
+		case old.State == job.NeedsInput:
+		case old.State == job.Failed && len(old.Files) > 0:
+		case old.State == job.Prepared && !old.Publish && !e.Config.Library.AutoPublish:
+		default:
+			return errBusy
+		}
+		old.State, old.Question, old.Error = job.Failed, nil, "interrupted while titles were added"
+		return nil
+	})
+	if errors.Is(err, errBusy) {
+		e.update(earlier, func(old *job.Job) {
+			old.Warnings = slices.DeleteFunc(old.Warnings, func(w string) bool {
+				return slices.ContainsFunc(files, func(f job.File) bool { return w == job.MissingWarning(f.Title, f.DiscSeconds) })
+			})
+			old.Refetch = len(old.Missing()) > 0
+		})
+		return false
+	}
+	if err != nil {
+		log.Print(err)
+		return false
+	}
+	for _, f := range files {
+		if err := os.Rename(abs(j, f.Name), abs(old, f.Name)); err != nil {
+			e.abandon(j, err.Error())
+			e.update(earlier, func(old *job.Job) { old.Error = err.Error() })
+			return true
+		}
+	}
+	merged := append(slices.Clone(old.Files), files...)
+	slices.SortFunc(merged, func(a, b job.File) int { return cmp.Compare(a.Title, b.Title) })
+	e.update(earlier, func(old *job.Job) {
+		// What the new rip says about missing titles and read errors is more recent.
+		missing := old.Missing()
+		old.Warnings = slices.DeleteFunc(old.Warnings, func(w string) bool {
+			n := titleOf(w)
+			return n < 0 && (strings.HasPrefix(w, readErrors) || len(makemkv.Damage([]string{w})) > 0) || slices.Contains(missing, n)
+		})
+		old.Refetch, old.Error, old.Attempts, old.RetryAt = false, "", 0, time.Time{}
+		old.Logf("got %d titles that were missing", len(files))
+	})
+	e.ripped(earlier, merged, warnings)
+	if err := os.RemoveAll(j.Dir); err != nil {
+		log.Print(err)
+	}
+	if err := e.Store.Delete(j.ID); err != nil {
+		log.Print(err)
+	}
+	return true
+}
+
+// titleOf returns the title that a warning is about, or -1.
+func titleOf(warning string) int {
+	n := -1
+	_, _ = fmt.Sscanf(warning, "title %d", &n)
+	return n
 }
 
 // rightTitles asks TheDiscDB which titles are real, on a disc with many fake
@@ -272,19 +351,42 @@ func (e *Engine) rightTitles(ctx context.Context, disc *makemkv.Disc) (right []i
 	return right, reason
 }
 
-// wantsExtras returns the job of a movie or show whose extras the user asked
-// for, if this is its disc.
-func (e *Engine) wantsExtras(disc *makemkv.Disc) *job.Job {
+// wantsMore returns the job whose missing titles or extras the user asked for, if
+// this is its disc.
+func (e *Engine) wantsMore(disc *makemkv.Disc) *job.Job {
 	jobs, err := e.Store.List()
 	if err != nil {
 		log.Print(err)
 	}
 	for _, j := range jobs {
-		if j.Fingerprint == disc.Fingerprint() && j.Extras && len(j.LeftOut) > 0 && j.Identity != nil {
+		if j.Fingerprint != disc.Fingerprint() {
+			continue
+		}
+		if j.Refetch && len(j.Missing()) > 0 {
+			return j
+		}
+		j.Refetch = false
+		if j.Extras && len(j.LeftOut) > 0 && j.Identity != nil {
 			return j
 		}
 	}
 	return nil
+}
+
+// missingDecision says what is known about titles that an earlier job is missing.
+func missingDecision(earlier *job.Job) job.Decision {
+	id := earlier.Identity
+	if id == nil {
+		return job.Decision{}
+	}
+	d := job.Decision{Type: id.Type, TMDBID: id.TMDBID, Languages: id.Languages, Part: earlier.Decision.Part}
+	if d.TMDBID == 0 {
+		d.Title, d.Year = id.Title, id.Year
+	}
+	if id.Type == "tv" {
+		d.Season = &id.Season
+	}
+	return d
 }
 
 // extrasDecision says what the extras are that an earlier job left out.
@@ -586,7 +688,7 @@ func collect(ctx context.Context, dir string, wanted []makemkv.Title) (files []j
 	}
 	for _, t := range wanted {
 		if !found[t.ID] {
-			warnings = append(warnings, fmt.Sprintf("title %d (%.0f minutes) is missing", t.ID, t.Seconds/60))
+			warnings = append(warnings, job.MissingWarning(t.ID, t.Seconds))
 		}
 	}
 	slices.SortFunc(files, func(a, b job.File) int { return cmp.Compare(a.Title, b.Title) })

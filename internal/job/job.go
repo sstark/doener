@@ -51,6 +51,8 @@ type Job struct {
 	// disc that aren't here for that reason.
 	Extras  bool  `json:"extras,omitempty"`
 	LeftOut []int `json:"left_out,omitempty"`
+	// Refetch means that the missing titles should be ripped when the disc is back.
+	Refetch bool `json:"refetch,omitempty"`
 
 	Decision Decision  `json:"decision"`
 	Identity *Identity `json:"identity,omitempty"`
@@ -321,6 +323,25 @@ func (i *Identity) Episodes() string {
 }
 
 var titleWarning = regexp.MustCompile(`^title (\d+)\b`)
+
+var missingWarning = regexp.MustCompile(`^title (\d+) \(\d+ minutes\) is missing$`)
+
+// MissingWarning is the warning about a title that could not be ripped.
+func MissingWarning(title int, seconds float64) string {
+	return fmt.Sprintf("title %d (%.0f minutes) is missing", title, seconds/60)
+}
+
+// Missing returns the titles that could not be ripped.
+func (j *Job) Missing() (titles []int) {
+	for _, w := range j.Warnings {
+		if m := missingWarning.FindStringSubmatch(w); m != nil {
+			if n, err := strconv.Atoi(m[1]); err == nil {
+				titles = append(titles, n)
+			}
+		}
+	}
+	return titles
+}
 
 // OpenWarnings leaves out those about versions that the user doesn't want.
 func (j *Job) OpenWarnings() (out []string) {
