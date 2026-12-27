@@ -182,6 +182,19 @@ var licenseText = regexp.MustCompile(`(?i)too old|evaluation period has expired|
 // Problems worth showing to the user.
 var badText = regexp.MustCompile(`(?i)error|fail|corrupt|invalid|too old|expired`)
 
+var damageText = regexp.MustCompile(`(?i)occurred while reading|errors of type 'read|hash check|source file .*is corrupt`)
+
+// Damage returns the problems that mean that the disc was not read properly.
+// Others are often harmless, like commands that the drive doesn't know.
+func Damage(problems []string) (damage []string) {
+	for _, p := range problems {
+		if damageText.MatchString(p) {
+			damage = append(damage, p)
+		}
+	}
+	return damage
+}
+
 // run starts makemkvcon and feeds each line to handle. It returns the
 // messages that look like problems.
 func (c *Client) run(ctx context.Context, handle func(kind string, fields []string), args ...string) (problems []string, err error) {

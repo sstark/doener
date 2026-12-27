@@ -737,6 +737,46 @@ func TestMovieParts(t *testing.T) {
 	f.exists("movies/Dune (1984)/Dune (1984) - part1.mkv", "movies/Dune (1984)/Dune (1984) - part2.mkv")
 }
 
+// Titles can have the right length in spite of read errors.
+func TestReadErrors(t *testing.T) {
+	const (
+		harmless = "Error 'Scsi error - ILLEGAL REQUEST:INVALID FIELD IN CDB' occurred while issuing SCSI command AD010 to device 'x'"
+		damage   = "Error 'Scsi error - MEDIUM ERROR:L-EC UNCORRECTABLE ERROR' occurred while reading '/VIDEO_TS/VTS_01_1.VOB' at offset '1048576'"
+	)
+	for name, c := range map[string]struct {
+		messages, want []string
+	}{
+		"harmless": {[]string{harmless}, nil},
+		"damage":   {[]string{harmless, damage}, []string{"the disc has read errors, so there may be glitches", damage}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := setup(t)
+			f.disc("DUNE", 40)
+			old, err := os.ReadFile(f.e.Config.MakeMKV.Command)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var msgs string
+			for _, m := range c.messages {
+				msgs += fmt.Sprintf("MSG:2003,0,3,\"%s\"\n", m)
+			}
+			if err := os.WriteFile(f.dir+"/messages", []byte(msgs), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			script := strings.Replace(string(old), "echo 'PRGV", "cat "+f.dir+"/messages; echo 'PRGV", 1)
+			if err := writeScript(f.e.Config.MakeMKV.Command, script); err != nil {
+				t.Fatal(err)
+			}
+			f.rip()
+			jobs, _ := f.e.Store.List()
+			f.want(jobs[0], job.Ripped)
+			if !slices.Equal(jobs[0].Warnings, c.want) {
+				t.Errorf("%q", jobs[0].Warnings)
+			}
+		})
+	}
+}
+
 func TestCopyFirst(t *testing.T) {
 	f := setup(t)
 	f.disc("DUNE", 40, 38, 2)

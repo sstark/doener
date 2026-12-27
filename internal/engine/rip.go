@@ -205,6 +205,9 @@ func (e *Engine) ripVideo(ctx context.Context, dev string) error {
 	}
 	if len(warnings) > 0 {
 		warnings = append(warnings, problems...)
+	} else if damage := makemkv.Damage(problems); len(damage) > 0 {
+		// The titles have the right length, but that doesn't mean they are intact.
+		warnings = append([]string{"the disc has read errors, so there may be glitches"}, damage...)
 	}
 	if guessed > 0 && reason != "" {
 		warnings = append([]string{fmt.Sprintf("the disc has %d playlists with the same scenes in different order, and only one is right. "+
