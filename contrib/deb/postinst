@@ -1,0 +1,7 @@
+#!/bin/sh
+set -e
+# Only when it is installed for the first time
+if [ "$1" = configure ] && [ -z "$2" ] && ! command -v makemkvcon >/dev/null; then
+	echo "doener needs MakeMKV, which has to be built by hand: see \"Installing the tools\""
+	echo "in /usr/share/doc/doener/README.md. Then run \"doener doctor\"."
+fi

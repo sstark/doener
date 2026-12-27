@@ -33,6 +33,7 @@
                         handbrake
                         cdparanoia
                         chromaprint
+                        nfpm
                     ];
                 };
             });

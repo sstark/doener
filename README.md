@@ -344,9 +344,13 @@ makemkvcon and HandBrakeCLI come from the PATH; see the `package` option for nix
 ffmpeg, flac and HandBrakeCLI. `DOENER_LIVE=1` adds queries to the real services. After
 changing dependencies, update `vendorHash` in `nix/package.nix`.
 
+`make deb` builds the Debian package and `make test-deb` tests it in clean containers of Debian
+and Ubuntu: installing, updating, the tests with only the tools that the package depends on, and
+removing. They need Docker, and nfpm from `nix develop`.
+
 To make a release, raise `version` in `nix/package.nix` (nothing else contains it) and
-commit. `make tag` tags the commit, `make dist` runs the tests and puts static binaries and
-their checksums into `dist/`. Both only work locally.
+commit. `make tag` tags the commit, `make dist` runs the tests and puts static binaries, the
+Debian package and their checksums into `dist/`. Both only work locally.
 
 ## Credits
 

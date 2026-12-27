@@ -17,28 +17,28 @@ jobs:
       # The development shell has ffmpeg, HandBrake and the other tools
       - run: nix develop -c make test
 
-  # The distributions that the README promises, with the packages it lists
-  distro:
+  # On Debian and Ubuntu, with nothing but what the package brings along
+  deb:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: cachix/install-nix-action@v32
+      - run: nix develop -c make deb test-deb
+      - uses: actions/upload-artifact@v7
+        with:
+          name: deb
+          path: dist/*.deb
+
+  # With the packages that the README lists
+  fedora:
     runs-on: ubuntu-latest
     timeout-minutes: 15
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - image: debian:13
-            install: &apt |
-              apt-get update
-              apt-get install -y --no-install-recommends ca-certificates ffmpeg flac handbrake-cli cdparanoia libchromaprint-tools eject
-          - image: ubuntu:26.04
-            install: *apt
-          - image: fedora:latest
-            install: |
-              dnf install -y https://mirrors.rpmfusion.org/free/fedora/rpmfusion-free-release-$(rpm -E %fedora).noarch.rpm
-              dnf install -y --allowerasing tar gzip ffmpeg flac HandBrake-cli cdparanoia chromaprint-tools util-linux
-    name: ${{ matrix.image }}
-    container: ${{ matrix.image }}
+    container: fedora:latest
     steps:
-      - run: ${{ matrix.install }}
+      - run: |
+          dnf install -y "https://mirrors.rpmfusion.org/free/fedora/rpmfusion-free-release-$(rpm -E %fedora).noarch.rpm"
+          dnf install -y --allowerasing tar gzip ffmpeg flac HandBrake-cli cdparanoia chromaprint-tools util-linux
       - uses: actions/checkout@v7
       - uses: actions/setup-go@v7
         with:
