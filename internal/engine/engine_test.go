@@ -64,6 +64,10 @@ func services(t *testing.T) *httptest.Server {
 	reply("/mb/discid/set1", `{"id":"set1","releases":[`+sets["single"]+","+sets["box"]+`]}`)
 	reply("/mb/discid/set2", `{"id":"set2","releases":[`+sets["single"]+","+sets["box"]+`]}`)
 	reply("/mb/discid/set2b", `{"id":"set2b","releases":[`+sets["other"]+`]}`)
+	secret := `{"id":"secret","title":"Secret","artist-credit":[{"name":"Duo"}],"media":[{"position":1,"track-count":2,
+		"pregap":{"position":0,"title":"Psst","recording":{"id":"p"}},"tracks":[{"position":1,"title":"A"},{"position":2,"title":"B"}]}]}`
+	reply("/mb/release/secret", secret)
+	reply("/mb/discid/hidden", `{"id":"hidden","releases":[`+secret+`]}`)
 	reply("/mb/discid/none", `{"releases":[]}`)
 	reply("/mb/discid/none2", `{"releases":[]}`)
 	reply("/mb/release", `{"releases":[]}`)
@@ -1058,5 +1062,59 @@ func TestAskSeason(t *testing.T) {
 	f.want(j, job.NeedsInput)
 	if q := j.Question; q.Kind != job.AskSeason || len(q.Choices) != 2 {
 		t.Errorf("%+v", q)
+	}
+}
+
+func TestHiddenTrack(t *testing.T) {
+	f := setup(t)
+	dir := t.TempDir()
+	rip := func(script string) (*job.File, string) {
+		t.Helper()
+		f.e.Config.CD.Command = filepath.Join(dir, "cdparanoia")
+		// Called as: -q -d device [-Z] track file
+		if err := writeScript(f.e.Config.CD.Command, "#!/bin/sh\nfor a; do track=$out; out=$a; done\n[ \"$track\" = 0 ] || exit 1\n"+script); err != nil {
+			t.Fatal(err)
+		}
+		return f.e.ripHidden(t.Context(), "/dev/null", dir, 2)
+	}
+	if h, warning := rip("exec ffmpeg -v error -y -f lavfi -i sine -t 2 -ar 44100 -ac 2 $out"); h == nil || h.Name != "track00.wav" || warning != "" {
+		t.Error(h, warning)
+	}
+	os.Remove(dir + "/track00.wav")
+	if h, warning := rip("exec ffmpeg -v error -y -f lavfi -i anullsrc=r=44100:cl=stereo -t 2 -fflags +bitexact $out"); h != nil || warning != "" || exists(dir+"/track00.wav") {
+		t.Error(h, warning)
+	}
+	if h, warning := rip("exit 1"); h != nil || !strings.Contains(warning, "hidden") {
+		t.Error(h, warning)
+	}
+
+	// It gets the title from MusicBrainz, but not the album's from CD-Text.
+	hidden := func(discID string, text *job.CDText) {
+		t.Helper()
+		j := f.cd(discID, text)
+		b, err := os.ReadFile(abs(j, "track01.wav"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(abs(j, "track00.wav"), b, 0o644); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := f.e.Store.Update(j.ID, func(j *job.Job) error {
+			j.Files = append([]job.File{{Name: "track00.wav", Title: 0}}, j.Files...)
+			return nil
+		}); err != nil {
+			t.Fatal(err)
+		}
+		f.want(f.work(), job.Done)
+	}
+	hidden("hidden", nil)
+	f.exists("music/Duo/Secret/00 - Psst.flac")
+	f.exists("music/Duo/Secret/01 - A.flac")
+	hidden("none", &job.CDText{Artist: "Me", Title: "Mine", Titles: map[int]string{0: "Mine", 1: "One", 2: "Two"}})
+	f.exists("music/Me/Mine/00 - Hidden Track.flac")
+	f.exists("music/Me/Mine/02 - Two.flac")
+	out, _ := exec.Command("metaflac", "--show-tag=TRACKNUMBER", "--show-tag=TRACKTOTAL", f.dir+"/music/Me/Mine/00 - Hidden Track.flac").Output()
+	if strings.TrimSpace(string(out)) != "TRACKNUMBER=0\nTRACKTOTAL=2" {
+		t.Errorf("%s", out)
 	}
 }

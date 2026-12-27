@@ -67,15 +67,18 @@ type Medium struct {
 	Discs      []struct {
 		ID string `json:"id"`
 	} `json:"discs"`
-	Tracks []struct {
-		Position  int     `json:"position"`
-		Title     string  `json:"title"`
-		Length    int     `json:"length"` // ms
-		Artist    Credits `json:"artist-credit"`
-		Recording struct {
-			ID string `json:"id"`
-		} `json:"recording"`
-	} `json:"tracks"`
+	Tracks []Track `json:"tracks"`
+	Pregap *Track  `json:"pregap"` // hidden before track 1, position 0
+}
+
+type Track struct {
+	Position  int     `json:"position"`
+	Title     string  `json:"title"`
+	Length    int     `json:"length"` // ms
+	Artist    Credits `json:"artist-credit"`
+	Recording struct {
+		ID string `json:"id"`
+	} `json:"recording"`
 }
 
 // Lookup finds releases for a disc. exact is false if the disc ID is unknown

@@ -168,7 +168,8 @@ language on the disc didn't make it into the file.
 Audio CDs: MusicBrainz disc ID, CD-Text, GnuDB (only with your e-mail address), AcoustID
 (from 2027 on only with a key), then you. Hits other than by disc ID need matching track lengths.
 
-CDs are always stored as FLAC.
+CDs are always stored as FLAC. If a song is hidden before track 1, it becomes track 0. Not every
+drive can read it; then there is a warning.
 
 ## Pictures
 
@@ -316,6 +317,8 @@ makemkvcon and HandBrakeCLI come from the PATH; see the `package` option for nix
 - There is no manual tagger interface. If your CD is missing, enter it yourself on
   musicbrainz.org and give doener the release URL in the answer dialog.
   This will help everyone in the long run.
+- On a few discs, all episodes are one long title, e.g. the first season of Fringe on Blu-ray.
+  doener can't split it. This is rare.
 
 ## Development
 

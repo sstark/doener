@@ -142,7 +142,7 @@ func (x *Identifier) music(ctx context.Context, j *job.Job) (*job.Identity, *job
 			unique = append(unique, c)
 		}
 	}
-	text := fmt.Sprintf("Which album is this? MusicBrainz doesn't know this disc (%d tracks).", len(j.Files))
+	text := fmt.Sprintf("Which album is this? MusicBrainz doesn't know this disc (%d tracks).", len(j.TOC.Offsets))
 	if len(unique) > 0 {
 		text = "Which album is this? The disc ID is unknown, but these may fit."
 	}
@@ -204,10 +204,11 @@ func (x *Identifier) listen(ctx context.Context, j *job.Job) (releases []musicbr
 	const sample = 4
 	count := map[string]int{}
 	known := map[string]musicbrainz.Release{}
-	step := max(1, len(j.Files)/sample)
+	files := numbered(j.Files)
+	step := max(1, len(files)/sample)
 	tracks := 0
-	for i := 0; i < len(j.Files) && tracks < sample; i += step {
-		ids, err := x.AcoustID.Lookup(ctx, filepath.Join(j.Dir, j.Files[i].Name))
+	for i := 0; i < len(files) && tracks < sample; i += step {
+		ids, err := x.AcoustID.Lookup(ctx, filepath.Join(j.Dir, files[i].Name))
 		if err != nil {
 			// Not worth waiting for: it may be the key.
 			log.Printf("%s: %v", j.ID, err)
@@ -243,9 +244,22 @@ func (x *Identifier) listen(ctx context.Context, j *job.Job) (releases []musicbr
 	return releases, len(releases) > 0 && best*4 >= tracks*3 && sameAlbum(releases), nil
 }
 
+// numbered leaves out the hidden track before track 1.
+func numbered(files []job.File) []job.File {
+	return slices.DeleteFunc(slices.Clone(files), func(f job.File) bool { return f.Title == 0 })
+}
+
+// untitled names a track that nobody has a title for.
+func untitled(track int) string {
+	if track == 0 {
+		return "Hidden Track"
+	}
+	return fmt.Sprintf("Track %d", track)
+}
+
 func complete(t *job.CDText, files []job.File) bool {
 	return t != nil && t.Title != "" && t.Artist != "" &&
-		!slices.ContainsFunc(files, func(f job.File) bool { return t.Titles[f.Title] == "" })
+		!slices.ContainsFunc(numbered(files), func(f job.File) bool { return t.Titles[f.Title] == "" })
 }
 
 // textAlbum takes everything from CD-Text, GnuDB or the user.
@@ -257,12 +271,16 @@ func textAlbum(j *job.Job, t *job.CDText, source string) *job.Identity {
 		discs = max(disc, 2)
 	}
 	id := &job.Identity{Type: "music", Title: title, Year: t.Year, Source: source, Items: map[int]job.Item{},
-		Album: &job.AlbumIdentity{Artist: t.Artist, Disc: disc, Discs: max(discs, 1), AtLeast: atLeast, Tracks: len(j.Files)}}
+		Album: &job.AlbumIdentity{Artist: t.Artist, Disc: disc, Discs: max(discs, 1), AtLeast: atLeast, Tracks: len(numbered(j.Files))}}
 	if t.Year > 0 {
 		id.Album.Date = strconv.Itoa(t.Year)
 	}
 	for _, f := range j.Files {
-		id.Items[f.Title] = job.Item{Role: job.RoleTrack, Title: cmp.Or(t.Titles[f.Title], fmt.Sprintf("Track %d", f.Title)),
+		title := t.Titles[f.Title]
+		if f.Title == 0 {
+			title = "" // CD-Text has the name of the album there
+		}
+		id.Items[f.Title] = job.Item{Role: job.RoleTrack, Title: cmp.Or(title, untitled(f.Title)),
 			Artist: cmp.Or(t.Artists[f.Title], t.Artist)}
 	}
 	return id
@@ -309,9 +327,13 @@ func (x *Identifier) album(ctx context.Context, j *job.Job, releaseID, source st
 		}
 	}
 	for _, f := range j.Files {
-		item := job.Item{Role: job.RoleTrack, Title: fmt.Sprintf("Track %d", f.Title), Artist: id.Album.Artist}
+		item := job.Item{Role: job.RoleTrack, Title: untitled(f.Title), Artist: id.Album.Artist}
 		if m != nil {
-			for _, t := range m.Tracks {
+			tracks := m.Tracks
+			if m.Pregap != nil {
+				tracks = append(slices.Clone(tracks), *m.Pregap)
+			}
+			for _, t := range tracks {
 				if t.Position == f.Title {
 					item.Title, item.MBID = t.Title, t.Recording.ID
 					item.Artist = cmp.Or(t.Artist.String(), item.Artist)

@@ -5,11 +5,13 @@ import (
 	"context"
 	"crypto/sha1"
 	"encoding/base64"
+	"encoding/binary"
 	"errors"
 	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
@@ -83,7 +85,36 @@ func Seconds(t *job.TOC, track int) float64 {
 	return float64(end-t.Offsets[i]) / framesPerSecond
 }
 
-// Rip reads one track into dir. If the careful mode fails or takes too long,
+// Hidden returns how many seconds of audio lie before track 1, where some CDs
+// have a hidden song. Mostly it is just silence.
+func Hidden(t *job.TOC, audio []int) float64 {
+	if t.First != 1 || !slices.Contains(audio, 1) {
+		return 0
+	}
+	return float64(t.Offsets[0]-pregap) / framesPerSecond
+}
+
+// Silent reports whether a ripped track has nothing to hear.
+func Silent(path string) (bool, error) {
+	const (
+		header = 44
+		quiet  = 128 // of 32768, about -48 dB
+		// Drives read a bit too early or late, so the end may belong to track 1.
+		end = 5 * 2352
+	)
+	b, err := os.ReadFile(path)
+	if err != nil {
+		return false, err
+	}
+	for i := header; i+1 < len(b)-end; i += 2 {
+		if v := int16(binary.LittleEndian.Uint16(b[i:])); v > quiet || v < -quiet {
+			return false, nil
+		}
+	}
+	return true, nil
+}
+
+// Rip reads one track into dir. Track 0 is what lies before track 1. If the careful mode fails or takes too long,
 // the track is read again without error correction and a warning is returned.
 func Rip(ctx context.Context, command, dev, dir string, track int, limit time.Duration) (name, warning string, err error) {
 	name = fmt.Sprintf("track%02d.wav", track)
