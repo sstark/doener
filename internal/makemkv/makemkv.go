@@ -29,6 +29,8 @@ type Client struct {
 	Command   string
 	MinLength int
 	Stall     time.Duration
+	// Problem is called for each message that looks like a problem, if set.
+	Problem func(string)
 }
 
 type Title struct {
@@ -242,6 +244,9 @@ func (c *Client) run(ctx context.Context, handle func(kind string, fields []stri
 			f := splitFields(rest)
 			if kind == "MSG" && len(f) > 3 {
 				license = license || licenseCodes[f[0]] || licenseText.MatchString(f[3])
+				if c.Problem != nil && badText.MatchString(f[3]) {
+					c.Problem(f[3])
+				}
 				if badText.MatchString(f[3]) && len(problems) < 20 && !slices.Contains(problems, f[3]) {
 					problems = append(problems, f[3])
 				}

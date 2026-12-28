@@ -62,11 +62,36 @@ type Job struct {
 	AskAll   bool      `json:"ask_all,omitempty"` // the user doesn't want automatic choices
 	Started  bool      `json:"started,omitempty"` // encoding or tagging has begun
 	Progress string    `json:"progress,omitempty"`
+	Rip      *Rip      `json:"rip,omitempty"` // only while a video is being ripped
 	Error    string    `json:"error,omitempty"`
 	Warnings []string  `json:"warnings,omitempty"`
 	Attempts int       `json:"attempts,omitempty"`
 	RetryAt  time.Time `json:"retry_at,omitzero"`
 	Log      []string  `json:"log,omitempty"`
+}
+
+// Rip is what was seen of a running rip.
+type Rip struct {
+	History []Sample  `json:"history,omitempty"` // about one per minute, the last is current
+	Grown   time.Time `json:"grown,omitzero"`    // when something was saved last
+	// The title that is being saved, if titles are saved one after the other
+	File      string `json:"file,omitempty"`
+	Title     int    `json:"title,omitempty"`
+	Number    int    `json:"number,omitempty"` // it is the first, second...
+	Of        int    `json:"of,omitempty"`
+	FileBytes int64  `json:"file_bytes,omitempty"`
+	FileTotal int64  `json:"file_total,omitempty"`
+	FailedAt  int64  `json:"failed_at,omitempty"` // where an earlier attempt failed, in bytes
+
+	Errors    int       `json:"errors,omitempty"` // read errors, also those that a second attempt solved
+	LastError time.Time `json:"last_error,omitzero"`
+	Where     string    `json:"where,omitempty"` // on the disc
+}
+
+// Sample is how much was saved at a time.
+type Sample struct {
+	At    time.Time `json:"at"`
+	Bytes int64     `json:"bytes"`
 }
 
 // File is one ripped title or track.

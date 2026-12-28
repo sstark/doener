@@ -181,8 +181,9 @@ func (e *Engine) ripVideo(ctx context.Context, dev string) error {
 	log.Printf("%s: ripping %s, %d titles, %.1f GB", j.ID, j.Name(), len(wanted), float64(size)/1e9)
 	var files []job.File
 	var warnings, problems, earlierProblems []string
+	w := watched{id: j.ID, dev: dev, bluray: strings.Contains(disc.Type, "Blu-ray"), discSize: discSize}
 	if backup != "" {
-		files, warnings, problems, err = e.ripCopy(ctx, j, backup, discSize, wanted, size)
+		files, warnings, problems, err = e.ripCopy(ctx, j, backup, w, wanted, size)
 		if err != nil && ctx.Err() == nil && !errors.Is(err, makemkv.ErrLicense) {
 			log.Printf("%s: %v. Ripping the titles directly.", j.ID, err)
 			j = e.update(j.ID, func(j *job.Job) { j.Logf("%v; ripping directly", err) })
@@ -191,8 +192,12 @@ func (e *Engine) ripVideo(ctx context.Context, dev string) error {
 		}
 	}
 	if backup == "" {
-		stop := e.watchSize(j.ID, "ripping", j.Dir, size)
-		problems, err = e.MKV.Rip(ctx, source, j.Dir, selected)
+		w.what, w.dir, w.total, w.titles = "ripping", j.Dir, size, wanted
+		if earlier != nil && earlier.Refetch {
+			w.failed = makemkv.Unread(earlier.Warnings)
+		}
+		mkv, stop := e.follow(w)
+		problems, err = mkv.Rip(ctx, source, j.Dir, selected)
 		stop()
 		files, warnings = collect(ctx, j.Dir, wanted)
 	}
@@ -472,7 +477,7 @@ const copyDir = "disc"
 
 // ripCopy copies the disc to the staging area and makes the titles from that.
 // After an error nothing is left of it.
-func (e *Engine) ripCopy(ctx context.Context, j *job.Job, source string, discSize int64, wanted []makemkv.Title, size int64) (files []job.File, warnings, problems []string, err error) {
+func (e *Engine) ripCopy(ctx context.Context, j *job.Job, source string, w watched, wanted []makemkv.Title, size int64) (files []job.File, warnings, problems []string, err error) {
 	dir := filepath.Join(j.Dir, copyDir)
 	defer func() {
 		if err := os.RemoveAll(dir); err != nil {
@@ -484,9 +489,10 @@ func (e *Engine) ripCopy(ctx context.Context, j *job.Job, source string, discSiz
 			}
 		}
 	}()
-	log.Printf("%s: titles share video, so the disc is copied first (%.1f GB)", j.ID, float64(discSize)/1e9)
-	stop := e.watchSize(j.ID, "reading disc", dir, discSize)
-	damage, err := e.MKV.Backup(ctx, source, dir)
+	log.Printf("%s: titles share video, so the disc is copied first (%.1f GB)", j.ID, float64(w.discSize)/1e9)
+	w.what, w.dir, w.total = "reading disc", dir, w.discSize
+	mkv, stop := e.follow(w)
+	damage, err := mkv.Backup(ctx, source, dir)
 	stop()
 	if err != nil {
 		return nil, nil, damage, err
@@ -509,8 +515,8 @@ func (e *Engine) ripCopy(ctx context.Context, j *job.Job, source string, discSiz
 	if len(ids) == len(local.Titles) {
 		ids = nil
 	}
-	stop = e.watchSize(j.ID, "saving titles", j.Dir, size)
-	problems, err = e.MKV.Rip(ctx, "file:"+dir, j.Dir, ids)
+	mkv, stop = e.follow(watched{id: j.ID, what: "saving titles", dir: j.Dir, total: size})
+	problems, err = mkv.Rip(ctx, "file:"+dir, j.Dir, ids)
 	problems = append(damage, problems...)
 	stop()
 	if ctx.Err() != nil || errors.Is(err, makemkv.ErrLicense) {
@@ -558,52 +564,6 @@ func videos(dir string) []string {
 	return paths
 }
 
-// watchSize reports how far dir has grown towards total. MakeMKV's own numbers
-// start over with every step, and repeat for steps that save nothing.
-func (e *Engine) watchSize(id, what, dir string, total int64) (stop func()) {
-	quit, done := make(chan struct{}), make(chan struct{})
-	go func() {
-		defer close(done)
-		type sample struct {
-			at   time.Time
-			size int64
-		}
-		var samples []sample // of the last minutes
-		logged := -10
-		for {
-			select {
-			case <-quit:
-				return
-			case <-time.After(5 * time.Second):
-			}
-			s := sample{time.Now(), dirSize(dir)}
-			if s.size == 0 || total <= 0 {
-				continue
-			}
-			samples = append(samples, s)
-			if len(samples) > 24 {
-				samples = samples[1:]
-			}
-			// Not everything on the disc is saved, so the total is a bit high.
-			pct := int(min(99, s.size*100/total))
-			text := fmt.Sprintf("%s %d%%", what, pct)
-			if t := s.at.Sub(samples[0].at).Seconds(); t > 0 && s.size > samples[0].size {
-				rate := float64(s.size-samples[0].size) / t
-				left := time.Duration(max(0, float64(total-s.size)) / rate * float64(time.Second))
-				if len(samples) > 5 { // the drive needs a moment to get going
-					text += fmt.Sprintf(", %.0f MB/s, %.0f min left", rate/1e6, left.Minutes())
-				}
-				if len(samples) > 5 && pct >= logged+10 {
-					logged = pct / 10 * 10
-					log.Printf("%s: %s", id, text)
-				}
-			}
-			e.update(id, func(j *job.Job) { j.Progress = text })
-		}
-	}()
-	return func() { close(quit); <-done }
-}
-
 // dirSize adds up the files in dir, without the copy of the disc.
 func dirSize(dir string) (size int64) {
 	_ = filepath.WalkDir(dir, func(path string, d fs.DirEntry, err error) error {
@@ -624,7 +584,7 @@ func dirSize(dir string) (size int64) {
 // ripped hands a job over to the queue.
 func (e *Engine) ripped(id string, files []job.File, warnings []string) {
 	j := e.update(id, func(j *job.Job) {
-		j.State, j.Files, j.Progress = job.Ripped, files, ""
+		j.State, j.Files, j.Progress, j.Rip = job.Ripped, files, "", nil
 		j.Warnings = append(j.Warnings, warnings...)
 		j.Logf("ripped %d files", len(files))
 	})

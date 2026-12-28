@@ -325,7 +325,7 @@ func (e *Engine) abandon(j *job.Job, reason string) {
 		log.Print(err)
 	}
 	e.update(j.ID, func(j *job.Job) {
-		j.State, j.Error, j.Progress, j.Files = job.Failed, reason, "", nil
+		j.State, j.Error, j.Progress, j.Files, j.Rip = job.Failed, reason, "", nil, nil
 		j.Logf("%s", reason)
 	})
 }

@@ -23,8 +23,10 @@ import (
 	"github.com/sstark/doener/internal/identify"
 	"github.com/sstark/doener/internal/jellyfin"
 	"github.com/sstark/doener/internal/job"
+	"github.com/sstark/doener/internal/kernlog"
 	"github.com/sstark/doener/internal/library"
 	"github.com/sstark/doener/internal/llm"
+	"github.com/sstark/doener/internal/pulse"
 	"github.com/sstark/doener/internal/termimg"
 )
 
@@ -77,6 +79,14 @@ func (a *app) status(all bool) error {
 		fmt.Fprintf(w, "%s\t%s\t%s\t%s\n", j.ID, j.State, j.Name(), note(j))
 	}
 	w.Flush()
+	for _, j := range jobs {
+		if j.Rip == nil {
+			continue
+		}
+		if lines := pulse.Unusual(j.Rip, time.Now()); len(lines) > 0 {
+			fmt.Printf("%s: %s\n", j.ID, strings.Join(lines, "\n  "))
+		}
+	}
 	listed := map[string]bool{}
 	for _, j := range jobs {
 		if missing := identify.Missing(jobs, j.Identity); len(missing) > 0 && !listed[j.Identity.Album.ReleaseID] {
@@ -150,6 +160,14 @@ func (a *app) show(j *job.Job) {
 	}
 	if j.Error != "" {
 		fmt.Println("error:", j.Error+nextTry(j))
+	}
+	if j.Progress != "" {
+		fmt.Println("now:", j.Progress)
+	}
+	if j.Rip != nil {
+		for _, l := range pulse.Summary(j.Rip, time.Now()) {
+			fmt.Println("  ", l)
+		}
 	}
 	for _, w := range j.OpenWarnings() {
 		fmt.Println("warning:", w)
@@ -579,6 +597,10 @@ func (a *app) doctor(ctx context.Context) error {
 		check("Jellyfin "+c.URL, err)
 	}
 	optional := unused(a.config, now)
+	if !kernlog.Available(ctx) {
+		optional = append(optional, "kernel log: not readable; it tells where a disc has read errors while it is still being ripped "+
+			"(journalctl -k, for members of the group systemd-journal)")
+	}
 	if len(optional) > 0 || isTerminal(os.Stdout) {
 		fmt.Println("\nOptional:")
 	}

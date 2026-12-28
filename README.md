@@ -244,6 +244,11 @@ from the hole straight outwards and rip it again. For DVDs and Blu-rays the posi
 from what MakeMKV couldn't read, for CDs from the track, so there the ring is wider. It is an
 estimate, and on discs with several layers less exact.
 
+While a disc is being ripped, `doener status` tells if something is unusual: whether it is stuck
+or slow, whether that is over, and the read errors so far. `doener show <job>` has more. If you may read the log of the
+kernel (`journalctl -k`, as a member of the group `systemd-journal`), it also says where on the
+disc they are; without it, that comes at the end.
+
 If titles are missing then, run `doener retry <job>` and insert the disc again, or another copy of
 the same edition: only the missing titles are ripped. If the job isn't published yet, they are
 added to it, otherwise they become a new job.
