@@ -88,6 +88,25 @@ func (e *Engine) progress(id, what string) func(float64) {
 	}
 }
 
+// ripVideo saves the titles of a DVD or Blu-ray in the staging area, as a new job
+// that is to be identified. In this order:
+//
+//  1. Read the list of titles. If the disc can't be read, a failed job remains as
+//     a trace. A disc that is archived already is skipped, unless an earlier job
+//     wants more of it: titles that could not be read, or the extras.
+//  2. Select the titles: what the earlier job wants, or everything except repeats,
+//     surplus playlists with shuffled scenes and, if they aren't wanted, extras of
+//     a movie.
+//  3. Decide whether to copy the whole disc first (only Blu-rays), and wait until
+//     there is enough space.
+//  4. Create the job. If there is an earlier one, its answers are taken over.
+//  5. Rip, from a copy or directly. If the copy fails, directly after all.
+//  6. Note what is missing, and turn read errors into warnings that tell where the
+//     dirt is. If nothing could be ripped, the job fails.
+//  7. Hand the files over: to the earlier job if they were missing there and nobody
+//     works on it, otherwise the new job goes on by itself.
+//
+// An error means that the disc is not finished. rip decides if it is tried again.
 func (e *Engine) ripVideo(ctx context.Context, dev string) error {
 	source := "dev:" + dev
 	disc, err := e.MKV.Info(ctx, source)
