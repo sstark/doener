@@ -33,6 +33,37 @@ type Identifier struct {
 	AI       *llm.Client      // nil = disabled
 }
 
+// New sets up the services that are configured.
+func New(c *config.Config, s *job.Store) (*Identifier, error) {
+	key, err := c.TMDB.Key()
+	if err != nil {
+		return nil, err
+	}
+	x := &Identifier{
+		Config: c, Store: s,
+		TMDB:  tmdb.New(c.TMDB.URL, key, c.TMDB.Language),
+		MB:    musicbrainz.New(c.MusicBrainz.URL, c.MusicBrainz.CoverArtURL),
+		GnuDB: gnudb.New(c.GnuDB.URL, c.GnuDB.Email),
+	}
+	if c.AcoustID.URL != "" {
+		key, err := c.AcoustID.Key()
+		if err != nil {
+			return nil, err
+		}
+		x.AcoustID = &acoustid.Client{URL: c.AcoustID.URL, UserKey: key}
+	}
+	if c.Identify.TheDiscDB != "" {
+		x.Discs = &discdb.Client{URL: c.Identify.TheDiscDB}
+	}
+	if c.Identify.Wikidata != "" {
+		x.Cuts = wikidata.New(c.Identify.Wikidata)
+	}
+	if c.AI.Enabled {
+		x.AI = &llm.Client{URL: c.AI.URL, Model: c.AI.Model}
+	}
+	return x, nil
+}
+
 // Identify returns an identity or a question; both if the work is known and
 // only details such as versions or languages are open. Errors are temporary
 // problems such as a missing network connection.

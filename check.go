@@ -9,7 +9,6 @@ import (
 	"syscall"
 	"text/tabwriter"
 
-	"github.com/sstark/doener/internal/engine"
 	"github.com/sstark/doener/internal/identify"
 	"github.com/sstark/doener/internal/job"
 )
@@ -19,7 +18,7 @@ func (a *app) checkEpisodes(j *job.Job) error {
 	if err := identify.Checkable(j); err != nil {
 		return err
 	}
-	e, err := engine.New(a.config, a.store)
+	x, err := identify.New(a.config, a.store)
 	if err != nil {
 		return err
 	}
@@ -29,7 +28,7 @@ func (a *app) checkEpisodes(j *job.Job) error {
 	if isTerminal(os.Stderr) {
 		progress = func(s string) { fmt.Fprint(os.Stderr, "\r\033[K"+s) }
 	}
-	checks, err := e.ID.CheckEpisodes(ctx, j, progress)
+	checks, err := x.CheckEpisodes(ctx, j, progress)
 	progress("")
 	if err != nil {
 		return err

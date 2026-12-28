@@ -14,21 +14,14 @@ import (
 
 	"golang.org/x/sys/unix"
 
-	"github.com/sstark/doener/internal/acoustid"
 	"github.com/sstark/doener/internal/config"
-	"github.com/sstark/doener/internal/discdb"
 	"github.com/sstark/doener/internal/drive"
 	"github.com/sstark/doener/internal/fanart"
-	"github.com/sstark/doener/internal/gnudb"
 	"github.com/sstark/doener/internal/httpx"
 	"github.com/sstark/doener/internal/identify"
 	"github.com/sstark/doener/internal/jellyfin"
 	"github.com/sstark/doener/internal/job"
-	"github.com/sstark/doener/internal/llm"
 	"github.com/sstark/doener/internal/makemkv"
-	"github.com/sstark/doener/internal/musicbrainz"
-	"github.com/sstark/doener/internal/tmdb"
-	"github.com/sstark/doener/internal/wikidata"
 )
 
 type Engine struct {
@@ -46,35 +39,13 @@ type Engine struct {
 }
 
 func New(c *config.Config, s *job.Store) (*Engine, error) {
-	key, err := c.TMDB.Key()
+	x, err := identify.New(c, s)
 	if err != nil {
 		return nil, err
 	}
 	fanartKey, err := c.Fanart.Key()
 	if err != nil {
 		return nil, err
-	}
-	x := &identify.Identifier{
-		Config: c, Store: s,
-		TMDB: tmdb.New(c.TMDB.URL, key, c.TMDB.Language),
-		MB:   musicbrainz.New(c.MusicBrainz.URL, c.MusicBrainz.CoverArtURL),
-	}
-	x.GnuDB = gnudb.New(c.GnuDB.URL, c.GnuDB.Email)
-	if c.AcoustID.URL != "" {
-		key, err := c.AcoustID.Key()
-		if err != nil {
-			return nil, err
-		}
-		x.AcoustID = &acoustid.Client{URL: c.AcoustID.URL, UserKey: key}
-	}
-	if c.Identify.TheDiscDB != "" {
-		x.Discs = &discdb.Client{URL: c.Identify.TheDiscDB}
-	}
-	if c.Identify.Wikidata != "" {
-		x.Cuts = wikidata.New(c.Identify.Wikidata)
-	}
-	if c.AI.Enabled {
-		x.AI = &llm.Client{URL: c.AI.URL, Model: c.AI.Model}
 	}
 	var server *jellyfin.Client
 	if c.Jellyfin.URL != "" {
