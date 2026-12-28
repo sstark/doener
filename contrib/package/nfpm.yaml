@@ -24,6 +24,7 @@ depends:
   - libchromaprint-tools
 recommends:
   - libnotify-bin
+  - tesseract-ocr
 overrides:
   rpm:
     # HandBrake and the complete ffmpeg are in RPM Fusion.
@@ -37,6 +38,7 @@ overrides:
       - /usr/bin/eject
     recommends:
       - libnotify
+      - tesseract
 contents:
   - src: build/package/doener
     dst: /usr/bin/doener

@@ -33,6 +33,7 @@
                         handbrake
                         cdparanoia
                         chromaprint
+                        (tesseract.override { enableLanguages = [ "eng" ]; })
                         nfpm
                         qemu_kvm
                         xorriso

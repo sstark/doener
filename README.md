@@ -35,7 +35,7 @@ can read them with.
 
 1. **Install the tools**: [MakeMKV](https://www.makemkv.com) (`makemkvcon`),
    [HandBrake](https://handbrake.fr) (`HandBrakeCLI`), cdparanoia, ffmpeg, flac, eject and
-   `fpcalc` (Chromaprint). `notify-send` is for popups. The Nix package brings all but the
+   `fpcalc` (Chromaprint). `notify-send` is for popups, `tesseract` for a faster `check-episodes`. The Nix package brings all but the
    first two, the packages for Debian, Ubuntu and Fedora all but MakeMKV, see
    [below](#installing-the-tools).
 2. **Install doener** from [Releases](https://github.com/sstark/doener/releases):
@@ -73,7 +73,7 @@ that is untested. Development happens on Manjaro with Nix (AUR release is planne
 **Debian and Ubuntu** (on Ubuntu, `universe` has to be enabled):
 
 ```
-sudo apt install ffmpeg flac handbrake-cli cdparanoia libchromaprint-tools eject libnotify-bin
+sudo apt install ffmpeg flac handbrake-cli cdparanoia libchromaprint-tools eject libnotify-bin tesseract-ocr
 ```
 
 **Fedora** has no HandBrake, and only a reduced ffmpeg. Both are in [RPM Fusion](https://rpmfusion.org),
@@ -81,7 +81,7 @@ which you also need for the package:
 
 ```
 sudo dnf install https://mirrors.rpmfusion.org/free/fedora/rpmfusion-free-release-$(rpm -E %fedora).noarch.rpm
-sudo dnf install --allowerasing ffmpeg flac HandBrake-cli cdparanoia chromaprint-tools util-linux libnotify
+sudo dnf install --allowerasing ffmpeg flac HandBrake-cli cdparanoia chromaprint-tools util-linux libnotify tesseract
 ```
 
 **MakeMKV** is in none of them and has to be built.
@@ -137,7 +137,9 @@ Movies and shows, first match wins:
 to check only these; a part of a title is enough for all discs of a show: `doener check-episodes thrones
 --season 2`. `--dry-run` only lists what would be checked. It reads the names in the credits and compares
 them with the guest stars, directors and writers that TMDB has for each episode. If that doesn't settle
-it, the dialogue is compared with the summaries as well. It needs `[ai]`, and only reports:
+it, the dialogue is compared with the summaries as well. It needs `[ai]`, and is faster with
+[Tesseract](https://github.com/tesseract-ocr/tesseract), which reads most credits without the AI. It
+only reports:
 
 ```
 S02E05  title 0  confirmed     credits (director, 3 guest stars)

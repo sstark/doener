@@ -18,6 +18,7 @@ import (
 	"github.com/sstark/doener/internal/kernlog"
 	"github.com/sstark/doener/internal/library"
 	"github.com/sstark/doener/internal/llm"
+	"github.com/sstark/doener/internal/media"
 	"github.com/sstark/doener/internal/termimg"
 )
 
@@ -163,6 +164,7 @@ func unused(c *config.Config, now time.Time) (out []string) {
 	}
 	add(c.GnuDB.URL == "" || c.GnuDB.Email == "", "GnuDB: off; it knows further CDs, but gets to see your e-mail address (gnudb.email)")
 	add(c.Jellyfin.URL == "", "Jellyfin: no server; it can scan its libraries when something was published (jellyfin.url)")
+	add(c.AI.Enabled && !media.HasOCR(), "tesseract: not found; check-episodes is slower without it")
 	if c.DesktopNotifications {
 		_, err := exec.LookPath("notify-send")
 		add(err != nil, "notify-send: not found, so there are no popups on the desktop (desktop_notifications)")

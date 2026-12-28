@@ -9,6 +9,7 @@
     ffmpeg,
     flac,
     libnotify,
+    tesseract,
     util-linux,
     # Optional: put makemkvcon and HandBrakeCLI into the closure as well.
     # Otherwise they are taken from the PATH.
@@ -67,6 +68,8 @@ buildGoModule (finalAttrs: {
                     ffmpeg
                     flac
                     libnotify
+                    # All languages would be a gigabyte
+                    (tesseract.override { enableLanguages = [ "eng" ]; })
                     util-linux
                 ]
                 ++ lib.optional withMakemkv makemkv

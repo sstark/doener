@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log"
 	"maps"
 	"os"
 	"path/filepath"
@@ -256,6 +257,27 @@ func (x *Identifier) readCredits(ctx context.Context, c *clues, people cast, t c
 		e, ahead := c.best(people, nil)
 		// Or it is another episode, whatever the dialogue says.
 		return ahead >= enough && slices.Contains(c.filed, e) || ahead >= enough+dialogueWeight
+	}
+	if t.err == nil && media.HasOCR() {
+		// The AI has to read only what this can't.
+		for some := range slices.Chunk(t.sheets, 4) {
+			names, err := media.OCR(ctx, some)
+			if ctx.Err() != nil {
+				return false, ctx.Err()
+			}
+			if err != nil {
+				log.Print(err)
+				break
+			}
+			text.WriteString(names + "\n")
+			c.people = people.find(text.String())
+			if e, ahead := c.best(people, nil); ahead >= enough && slices.Contains(c.filed, e) {
+				return true, nil
+			}
+		}
+		if settled() {
+			return true, nil
+		}
 	}
 	if sure, err := read(t.sheets, t.err); sure || err != nil {
 		return sure, err

@@ -47,6 +47,10 @@ func TestUnused(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(bin, "notify-send"), []byte("#!/bin/sh\n"), 0o755); err != nil {
 		t.Fatal(err)
 	}
+	check(before, "tesseract")
+	if err := os.WriteFile(filepath.Join(bin, "tesseract"), []byte("#!/bin/sh\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
 	check(before)
 	if err := checkAcoustIDKey(c, after); err != nil {
 		t.Error(err)
