@@ -41,6 +41,8 @@ type app struct {
 	config *config.Config
 	store  *job.Store
 	in     *bufio.Reader
+	out    io.Writer // of status and show
+	now    func() time.Time
 }
 
 func initConfig(path string) error {
@@ -64,7 +66,7 @@ func (a *app) status(all bool) error {
 	if err != nil {
 		return err
 	}
-	w := tabwriter.NewWriter(os.Stdout, 0, 0, 2, ' ', 0)
+	w := tabwriter.NewWriter(a.out, 0, 0, 2, ' ', 0)
 	done, open := 0, 0
 	for _, j := range jobs {
 		if j.State == job.NeedsInput {
@@ -76,34 +78,34 @@ func (a *app) status(all bool) error {
 				continue
 			}
 		}
-		fmt.Fprintf(w, "%s\t%s\t%s\t%s\n", j.ID, j.State, j.Name(), note(j))
+		fmt.Fprintf(w, "%s\t%s\t%s\t%s\n", j.ID, j.State, j.Name(), note(j, a.now()))
 	}
 	w.Flush()
 	for _, j := range jobs {
 		if j.Rip == nil {
 			continue
 		}
-		if lines := pulse.Unusual(j.Rip, time.Now()); len(lines) > 0 {
-			fmt.Printf("%s: %s\n", j.ID, strings.Join(lines, "\n  "))
+		if lines := pulse.Unusual(j.Rip, a.now()); len(lines) > 0 {
+			fmt.Fprintf(a.out, "%s: %s\n", j.ID, strings.Join(lines, "\n  "))
 		}
 	}
 	listed := map[string]bool{}
 	for _, j := range jobs {
 		if missing := identify.Missing(jobs, j.Identity); len(missing) > 0 && !listed[j.Identity.Album.ReleaseID] {
 			listed[j.Identity.Album.ReleaseID] = true
-			fmt.Printf("incomplete: %s - %s, missing disc %s\n", j.Identity.Album.Artist, j.Identity.Title,
+			fmt.Fprintf(a.out, "incomplete: %s - %s, missing disc %s\n", j.Identity.Album.Artist, j.Identity.Title,
 				strings.Trim(strings.ReplaceAll(fmt.Sprint(missing), " ", ", "), "[]"))
 		}
 	}
-	fmt.Printf("%d jobs, %d done, %d waiting for an answer\n", len(jobs), done, open)
+	fmt.Fprintf(a.out, "%d jobs, %d done, %d waiting for an answer\n", len(jobs), done, open)
 	return nil
 }
 
 // note is the most important thing to know about a job.
-func note(j *job.Job) string {
+func note(j *job.Job, now time.Time) string {
 	switch {
 	case j.Error != "":
-		return j.Error + nextTry(j)
+		return j.Error + nextTry(j, now)
 	case j.Question != nil:
 		first, _, _ := strings.Cut(j.Question.Text, "\n")
 		return first
@@ -119,8 +121,8 @@ func note(j *job.Job) string {
 }
 
 // nextTry tells when a job with an error is tried again by itself.
-func nextTry(j *job.Job) string {
-	if j.State == job.Failed || !j.RetryAt.After(time.Now()) {
+func nextTry(j *job.Job, now time.Time) string {
+	if j.State == job.Failed || !j.RetryAt.After(now) {
 		return ""
 	}
 	return " (next attempt at " + j.RetryAt.Local().Format("15:04") + ")"
@@ -131,7 +133,7 @@ func duration(sec float64) string {
 }
 
 func (a *app) files(j *job.Job) {
-	w := tabwriter.NewWriter(os.Stdout, 0, 0, 2, ' ', 0)
+	w := tabwriter.NewWriter(a.out, 0, 0, 2, ' ', 0)
 	for _, f := range j.Files {
 		path := filepath.Join(j.Dir, f.Name)
 		if f.Moved {
@@ -154,37 +156,37 @@ func (a *app) files(j *job.Job) {
 }
 
 func (a *app) show(j *job.Job) {
-	fmt.Printf("%s  %s  %s\nlabel: %s  name: %s  type: %s\n", j.ID, j.State, j.Name(), j.Label, j.DiscName, j.DiscType)
+	fmt.Fprintf(a.out, "%s  %s  %s\nlabel: %s  name: %s  type: %s\n", j.ID, j.State, j.Name(), j.Label, j.DiscName, j.DiscType)
 	if j.Identity != nil {
-		fmt.Println("known from:", j.Identity.Source)
+		fmt.Fprintln(a.out, "known from:", j.Identity.Source)
 	}
 	if j.Error != "" {
-		fmt.Println("error:", j.Error+nextTry(j))
+		fmt.Fprintln(a.out, "error:", j.Error+nextTry(j, a.now()))
 	}
 	if j.Progress != "" {
-		fmt.Println("now:", j.Progress)
+		fmt.Fprintln(a.out, "now:", j.Progress)
 	}
 	if j.Rip != nil {
-		for _, l := range pulse.Summary(j.Rip, time.Now()) {
-			fmt.Println("  ", l)
+		for _, l := range pulse.Summary(j.Rip, a.now()) {
+			fmt.Fprintln(a.out, "  ", l)
 		}
 	}
 	for _, w := range j.OpenWarnings() {
-		fmt.Println("warning:", w)
+		fmt.Fprintln(a.out, "warning:", w)
 	}
 	a.files(j)
 	if j.Question != nil {
-		printQuestion(j.Question)
+		printQuestion(a.out, j.Question)
 	}
 	for _, l := range j.Log {
-		fmt.Println(" ", l)
+		fmt.Fprintln(a.out, " ", l)
 	}
 }
 
-func printQuestion(q *job.Question) {
-	fmt.Println(q.Text)
+func printQuestion(w io.Writer, q *job.Question) {
+	fmt.Fprintln(w, q.Text)
 	for i, c := range q.Choices {
-		fmt.Printf("  %d) %s\n", i+1, c.Label)
+		fmt.Fprintf(w, "  %d) %s\n", i+1, c.Label)
 	}
 }
 
@@ -283,7 +285,7 @@ func (a *app) questions() error {
 		fmt.Printf("── %s  %s\n", j.ID, j.Name())
 		a.files(j)
 		a.pictures(j)
-		printQuestion(j.Question)
+		printQuestion(os.Stdout, j.Question)
 		fmt.Println()
 	}
 	fmt.Printf("%d open questions\n", len(jobs))
@@ -336,7 +338,7 @@ func (a *app) answer(args []string) error {
 		a.files(j)
 		a.pictures(j)
 		if j.Question != nil {
-			printQuestion(j.Question)
+			printQuestion(os.Stdout, j.Question)
 		}
 		for {
 			fmt.Print("answer (? = help, empty = later): ")
@@ -361,7 +363,7 @@ func (a *app) answer(args []string) error {
 			if next.State == job.NeedsInput { // one more thing
 				j = next
 				a.pictures(j)
-				printQuestion(j.Question)
+				printQuestion(os.Stdout, j.Question)
 				continue
 			}
 			break

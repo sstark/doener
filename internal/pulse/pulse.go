@@ -32,6 +32,9 @@ func Summary(r *job.Rip, now time.Time) (lines []string) {
 		}
 		lines = append(lines, fmt.Sprintf("title %d (%d of %d): %s", r.Title, r.Number, r.Of, size))
 	}
+	if place(r) == before {
+		lines = append(lines, fmt.Sprintf("the last attempt failed at %s of this title", gb(r.FailedAt)))
+	}
 	if unusual := Unusual(r, now); len(unusual) > 0 {
 		return append(lines, unusual...)
 	}
@@ -42,24 +45,27 @@ func Summary(r *job.Rip, now time.Time) (lines []string) {
 func Unusual(r *job.Rip, now time.Time) (lines []string) {
 	add := func(format string, args ...any) { lines = append(lines, fmt.Sprintf(format, args...)) }
 	clock := func(t time.Time) string { return t.Local().Format("15:04") }
-	d := Stuck(r, now)
-	switch {
-	case d > 0:
+	resumed := !r.BreakTo.IsZero() && now.Sub(r.BreakTo) < recent
+	if d := Stuck(r, now); d > 0 {
 		add("stuck for %s, since %s; MakeMKV keeps trying", minutes(d), clock(r.Grown))
-	default:
-		if from, to := lastBreak(r.History); !to.IsZero() && now.Sub(to) < recent {
-			add("was stuck for %s, going on since %s", minutes(to.Sub(from)), clock(to))
+	} else {
+		if resumed {
+			add("was stuck for %s, going on since %s", minutes(r.BreakTo.Sub(r.BreakFrom)), clock(r.BreakTo))
 		}
-		if speed, best := speeds(r.History); best > 0 && speed < best/3 {
-			add("slow: %.0f MB/s, it was %.0f before", speed/1e6, best/1e6)
+		// Not while the last minutes contain a break.
+		if speed, best := speeds(r.History); speed < best/3 && now.Sub(r.Grown) < time.Minute && now.Sub(r.BreakTo) > 5*time.Minute {
+			if speed < 1e6 {
+				add("slow: less than 1 MB/s, it was %.0f before", best/1e6)
+			} else {
+				add("slow: %.0f MB/s, it was %.0f before", speed/1e6, best/1e6)
+			}
 		}
 	}
-	if r.FailedAt > 0 {
-		if r.FileBytes > r.FailedAt {
-			add("past the place where it failed before (%s)", gb(r.FailedAt))
-		} else {
-			add("it failed before at %s of this title", gb(r.FailedAt))
-		}
+	switch p := place(r); {
+	case p == near:
+		add("this is about where the last attempt failed (%s)", gb(r.FailedAt))
+	case p == past && resumed:
+		add("past the place where the last attempt failed (%s)", gb(r.FailedAt))
 	}
 	if r.Errors > 0 {
 		text := fmt.Sprintf("%d read errors, the last one at %s", r.Errors, clock(r.LastError))
@@ -74,6 +80,27 @@ func Unusual(r *job.Rip, now time.Time) (lines []string) {
 	return lines
 }
 
+const (
+	nowhere = iota
+	before
+	near
+	past
+)
+
+// place compares the size of the file with where the last attempt failed. That
+// is where it gave up, and the flaw goes on behind it.
+func place(r *job.Rip) int {
+	switch at := float64(r.FileBytes) / float64(max(1, r.FailedAt)); {
+	case r.FailedAt == 0:
+		return nowhere
+	case at < 0.95:
+		return before
+	case at < 1.1:
+		return near
+	}
+	return past
+}
+
 func gb(n int64) string { return fmt.Sprintf("%.1f GB", float64(n)/1e9) }
 
 func minutes(d time.Duration) string {
@@ -82,22 +109,6 @@ func minutes(d time.Duration) string {
 		return "1 minute"
 	}
 	return fmt.Sprintf("%d minutes", n)
-}
-
-// lastBreak finds the last time that nothing was saved for a while.
-func lastBreak(h []job.Sample) (from, to time.Time) {
-	start := 0
-	for i := 1; i < len(h); i++ {
-		if h[i].Bytes == h[start].Bytes {
-			continue
-		}
-		// The previous sample is the last one without growth.
-		if h[i-1].At.Sub(h[start].At) >= stuck {
-			from, to = h[start].At, h[i].At
-		}
-		start = i
-	}
-	return from, to
 }
 
 // speeds returns that of the last minutes and the best before, in bytes per second.

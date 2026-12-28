@@ -1,0 +1,6 @@
+261228-0101  ripping  STUCK
+label: STUCK  name:   type: Blu-ray disc
+now: ripping 8%, stuck for 11 min
+   title 1 (1 of 2): 1.0 GB of about 12.5 GB
+   stuck for 11 minutes, since 01:49; MakeMKV keeps trying
+   40 read errors, the last one at 01:59; look for dirt or scratches 12–15 mm from the outer edge

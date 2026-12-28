@@ -23,6 +23,7 @@ import (
 	"github.com/sstark/doener/internal/job"
 	"github.com/sstark/doener/internal/makemkv"
 	"github.com/sstark/doener/internal/media"
+	"github.com/sstark/doener/internal/pulse"
 	"github.com/sstark/doener/internal/spot"
 	"github.com/sstark/doener/internal/udf"
 )
@@ -181,7 +182,7 @@ func (e *Engine) ripVideo(ctx context.Context, dev string) error {
 	log.Printf("%s: ripping %s, %d titles, %.1f GB", j.ID, j.Name(), len(wanted), float64(size)/1e9)
 	var files []job.File
 	var warnings, problems, earlierProblems []string
-	w := watched{id: j.ID, dev: dev, bluray: strings.Contains(disc.Type, "Blu-ray"), discSize: discSize}
+	w := watched{id: j.ID, dev: dev, Step: pulse.Step{Bluray: strings.Contains(disc.Type, "Blu-ray"), DiscSize: discSize}}
 	if backup != "" {
 		files, warnings, problems, err = e.ripCopy(ctx, j, backup, w, wanted, size)
 		if err != nil && ctx.Err() == nil && !errors.Is(err, makemkv.ErrLicense) {
@@ -192,9 +193,9 @@ func (e *Engine) ripVideo(ctx context.Context, dev string) error {
 		}
 	}
 	if backup == "" {
-		w.what, w.dir, w.total, w.titles = "ripping", j.Dir, size, wanted
+		w.What, w.dir, w.Total, w.Titles = "ripping", j.Dir, size, wanted
 		if earlier != nil && earlier.Refetch {
-			w.failed = makemkv.Unread(earlier.Warnings)
+			w.Failed = makemkv.Unread(earlier.Warnings)
 		}
 		mkv, stop := e.follow(w)
 		problems, err = mkv.Rip(ctx, source, j.Dir, selected)
@@ -489,8 +490,8 @@ func (e *Engine) ripCopy(ctx context.Context, j *job.Job, source string, w watch
 			}
 		}
 	}()
-	log.Printf("%s: titles share video, so the disc is copied first (%.1f GB)", j.ID, float64(w.discSize)/1e9)
-	w.what, w.dir, w.total = "reading disc", dir, w.discSize
+	log.Printf("%s: titles share video, so the disc is copied first (%.1f GB)", j.ID, float64(w.DiscSize)/1e9)
+	w.What, w.dir, w.Total = "reading disc", dir, w.DiscSize
 	mkv, stop := e.follow(w)
 	damage, err := mkv.Backup(ctx, source, dir)
 	stop()
@@ -515,7 +516,7 @@ func (e *Engine) ripCopy(ctx context.Context, j *job.Job, source string, w watch
 	if len(ids) == len(local.Titles) {
 		ids = nil
 	}
-	mkv, stop = e.follow(watched{id: j.ID, what: "saving titles", dir: j.Dir, total: size})
+	mkv, stop = e.follow(watched{id: j.ID, dir: j.Dir, Step: pulse.Step{What: "saving titles", Total: size}})
 	problems, err = mkv.Rip(ctx, "file:"+dir, j.Dir, ids)
 	problems = append(damage, problems...)
 	stop()

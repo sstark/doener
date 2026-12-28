@@ -30,6 +30,7 @@ buildGoModule (finalAttrs: {
             ../go.mod
             ../go.sum
             ../internal
+            ../testdata
             ../assets/doener.png
             (lib.fileset.fileFilter (f: f.hasExt "go") ../.)
         ];

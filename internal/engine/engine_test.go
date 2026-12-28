@@ -23,6 +23,7 @@ import (
 	"github.com/sstark/doener/internal/job"
 	"github.com/sstark/doener/internal/makemkv"
 	"github.com/sstark/doener/internal/musicbrainz"
+	"github.com/sstark/doener/internal/pulse"
 	"github.com/sstark/doener/internal/udf/udftest"
 )
 
@@ -898,7 +899,7 @@ func TestWatchSize(t *testing.T) {
 	write(copyDir+"/x", 5e6)
 	write("a.mkv", 1e6)
 	synctest.Test(t, func(t *testing.T) { // the time in here isn't real
-		_, stop := f.e.follow(watched{id: j.ID, what: "ripping", dir: j.Dir, total: 100e6})
+		_, stop := f.e.follow(watched{id: j.ID, dir: j.Dir, Step: pulse.Step{What: "ripping", Total: 100e6}})
 		time.Sleep(6 * time.Second)
 		write("b.mkv", 24e6)
 		time.Sleep(25 * time.Second)
@@ -922,9 +923,9 @@ func TestFollowStuck(t *testing.T) {
 	}
 	const damage = "Error 'Scsi error - MEDIUM ERROR:L-EC UNCORRECTABLE ERROR' occurred while reading '/BDMV/STREAM/00003.m2ts' at offset '4000000'"
 	synctest.Test(t, func(t *testing.T) {
-		mkv, stop := f.e.follow(watched{id: j.ID, what: "ripping", dir: j.Dir, total: 20e6,
-			titles: []makemkv.Title{{ID: 1, Bytes: 10e6, Segments: "3"}, {ID: 2, Bytes: 10e6, Segments: "4"}},
-			failed: makemkv.Unread([]string{damage})})
+		mkv, stop := f.e.follow(watched{id: j.ID, dir: j.Dir, Step: pulse.Step{What: "ripping", Total: 20e6,
+			Titles: []makemkv.Title{{ID: 1, Bytes: 10e6, Segments: "3"}, {ID: 2, Bytes: 10e6, Segments: "4"}},
+			Failed: makemkv.Unread([]string{damage})}})
 		write(2e6)
 		time.Sleep(10 * time.Second)
 		mkv.Problem(damage)

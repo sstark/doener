@@ -1,0 +1,14 @@
+261228-0100  ripping      FINE                 ripping 12%, 25 MB/s, 20 min left
+261228-0101  ripping      STUCK                ripping 8%, stuck for 11 min
+261228-0102  ripping      AGAIN                ripping 11%, 5 MB/s, 79 min left
+261228-0103  prepared     The Knick, season 1  episode 1
+261228-0104  prepared     The Knick, season 1  warning: title 1 (58 minutes) is missing
+261228-0105  needs-input  QUESTION             Which movie is it?
+261228-0106  ready        LATER                TMDB can't be reached (next attempt at 02:10)
+261228-0107  failed       BROKEN               nothing could be ripped
+261228-0101: stuck for 11 minutes, since 01:49; MakeMKV keeps trying
+  40 read errors, the last one at 01:59; look for dirt or scratches 12–15 mm from the outer edge
+261228-0102: was stuck for 5 minutes, going on since 01:58
+  past the place where the last attempt failed (1.4 GB)
+  a read error at 01:56
+9 jobs, 1 done, 1 waiting for an answer

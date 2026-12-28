@@ -1,0 +1,6 @@
+261228-0105  needs-input  QUESTION
+label: QUESTION  name:   type: Blu-ray disc
+Which movie is it?
+The label is QUESTION.
+  1) Dune (1984)
+  2) Dune (2021)

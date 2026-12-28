@@ -5,6 +5,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/spf13/cobra"
 
@@ -40,7 +41,7 @@ func jobs(path string, offered func(*job.Job) bool) (out []cobra.Completion) {
 	for _, j := range slices.Backward(all) {
 		if offered(j) {
 			text := fmt.Sprintf("%s, %s", shorten(j.Name(), 50), j.State)
-			if n := note(j); n != "" {
+			if n := note(j, time.Now()); n != "" {
 				text += ", " + n
 			}
 			out = append(out, describe(j.ID, text))

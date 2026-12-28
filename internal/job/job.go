@@ -74,6 +74,9 @@ type Job struct {
 type Rip struct {
 	History []Sample  `json:"history,omitempty"` // about one per minute, the last is current
 	Grown   time.Time `json:"grown,omitzero"`    // when something was saved last
+	// The last time that nothing was saved for a while
+	BreakFrom time.Time `json:"break_from,omitzero"`
+	BreakTo   time.Time `json:"break_to,omitzero"`
 	// The title that is being saved, if titles are saved one after the other
 	File      string `json:"file,omitempty"`
 	Title     int    `json:"title,omitempty"`

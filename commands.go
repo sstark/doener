@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/signal"
 	"syscall"
+	"time"
 
 	"github.com/spf13/cobra"
 
@@ -30,7 +31,7 @@ func newApp(path string) (*app, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &app{c, s, bufio.NewReader(os.Stdin)}, nil
+	return &app{config: c, store: s, in: bufio.NewReader(os.Stdin), out: os.Stdout, now: time.Now}, nil
 }
 
 // interruptible ends the context with Ctrl-C or when the service is stopped.

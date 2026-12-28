@@ -1,0 +1,5 @@
+261228-0103  prepared  The Knick, season 1
+label: KNICK_D1  name:   type: Blu-ray disc
+known from: disc order
+  title 0  58m0s  episode 1  /staging/261228-0103/x_t00.mkv
+  title 2  4m0s   extra      /staging/261228-0103/x_t02.mkv

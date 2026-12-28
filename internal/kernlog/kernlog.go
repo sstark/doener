@@ -45,7 +45,7 @@ func ReadErrors(ctx context.Context, dev string, since time.Time) ([]ReadError, 
 	if err != nil {
 		return nil, err
 	}
-	return parse(out, filepath.Base(dev)), nil
+	return Parse(out, filepath.Base(dev)), nil
 }
 
 // The kernel reports the kind of an error first and then the command:
@@ -54,15 +54,17 @@ func ReadErrors(ctx context.Context, dev string, since time.Time) ([]ReadError, 
 //	sr 3:0:0:0: [sr0] tag#25 Add. Sense: L-EC uncorrectable error
 //	sr 3:0:0:0: [sr0] tag#25 CDB: Read(10) 28 00 01 01 10 80 00 00 40 00
 //
-// Other kinds are not about the disc, or harmless, like an open tray.
+// If the drive itself gives up on a bad spot, it is a Hardware Error (Timeout on
+// logical unit). Other kinds are not about the disc, or harmless, like an open tray.
 var (
 	senseText   = regexp.MustCompile(`\[(\w+)\] tag#(\d+) Sense Key : (.+?) \[`)
 	commandText = regexp.MustCompile(`\[(\w+)\] tag#(\d+) CDB: Read\(1[02]\) \w\w \w\w ((?:\w\w ){4})`)
 )
 
-func parse(log []byte, dev string) (out []ReadError) {
+// Parse takes what journalctl -o json writes.
+func Parse(log []byte, dev string) (out []ReadError) {
 	const sector = 2048
-	medium := map[string]bool{} // by tag
+	failed := map[string]bool{} // by tag
 	lines := bufio.NewScanner(bytes.NewReader(log))
 	lines.Buffer(nil, 1<<20)
 	for lines.Scan() {
@@ -75,13 +77,13 @@ func parse(log []byte, dev string) (out []ReadError) {
 		}
 		text, _ := entry.Message.(string)
 		if m := senseText.FindStringSubmatch(text); m != nil && m[1] == dev {
-			medium[m[2]] = m[3] == "Medium Error"
+			failed[m[2]] = m[3] == "Medium Error" || m[3] == "Hardware Error"
 		}
 		m := commandText.FindStringSubmatch(text)
-		if m == nil || m[1] != dev || !medium[m[2]] {
+		if m == nil || m[1] != dev || !failed[m[2]] {
 			continue
 		}
-		delete(medium, m[2])
+		delete(failed, m[2])
 		n, err := strconv.ParseInt(strings.ReplaceAll(m[3], " ", ""), 16, 64)
 		us, terr := strconv.ParseInt(entry.Time, 10, 64)
 		if err == nil && terr == nil {

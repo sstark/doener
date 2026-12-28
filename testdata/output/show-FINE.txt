@@ -1,0 +1,5 @@
+261228-0100  ripping  FINE
+label: FINE  name:   type: Blu-ray disc
+now: ripping 12%, 25 MB/s, 20 min left
+   title 0 (1 of 1): 2.0 GB of about 16.0 GB
+   nothing unusual

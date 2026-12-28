@@ -1,0 +1,7 @@
+261228-0102  ripping  AGAIN
+label: AGAIN  name:   type: Blu-ray disc
+now: ripping 11%, 5 MB/s, 79 min left
+   title 1 (1 of 2): 3.0 GB of about 12.5 GB
+   was stuck for 5 minutes, going on since 01:58
+   past the place where the last attempt failed (1.4 GB)
+   a read error at 01:56
