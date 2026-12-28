@@ -14,12 +14,15 @@ doener answer          # answer what has piled up
 
 `doener help` lists the rest, e.g. `undo` for a disc that was filed wrongly.
 
-This project tries to achieve unattended ripping by not even offering a fancy web UI, and
-rather stay in the background as much as possible. Setup is reasonably simple, the
-project does not need a lot of extra setup as it's a single binary with just a few external
-dependencies. The log output is tidy, the TUI is simple but feature-rich enough for the
-task. Doener can be easily upgraded without leaving a mess on your system. Yet, special care
-is taken for proper feature selection, tagging, cover art and naming.
+**It names individual episodes.** A disc of a show doesn't end up as a folder full of
+`title_t03.mkv`: doener finds out which episode each title is, and continues where the previous
+disc ended. Different cuts of a movie are told apart as well.
+
+**It asks later instead of guessing.** If doener isn't sure, it keeps the question and goes on with
+the next disc. Answer when you have time; until then, nothing of that disc gets into your library.
+
+It is a single binary with a few external tools, runs in the background and is easy to update or
+remove. Tags, cover art and file names are done with care.
 
 ### Basic Workflow
 
