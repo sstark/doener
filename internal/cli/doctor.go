@@ -45,6 +45,9 @@ func (a *app) doctor(ctx context.Context) error {
 		_, err := exec.LookPath(t)
 		check(t, err)
 	}
+	if media.HasOCR() { // otherwise it is listed as optional
+		check("tesseract", nil)
+	}
 	drives := a.config.Drives
 	if len(drives) == 0 {
 		drives = drive.Detect()
@@ -164,7 +167,7 @@ func unused(c *config.Config, now time.Time) (out []string) {
 	}
 	add(c.GnuDB.URL == "" || c.GnuDB.Email == "", "GnuDB: off; it knows further CDs, but gets to see your e-mail address (gnudb.email)")
 	add(c.Jellyfin.URL == "", "Jellyfin: no server; it can scan its libraries when something was published (jellyfin.url)")
-	add(c.AI.Enabled && !media.HasOCR(), "tesseract: not found; check-episodes is slower without it")
+	add(!media.HasOCR(), "tesseract: not found; check-episodes needs it or the AI, and is slower with only the AI")
 	if c.DesktopNotifications {
 		_, err := exec.LookPath("notify-send")
 		add(err != nil, "notify-send: not found, so there are no popups on the desktop (desktop_notifications)")

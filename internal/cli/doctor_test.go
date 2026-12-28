@@ -31,12 +31,12 @@ func TestUnused(t *testing.T) {
 			t.Errorf("%q instead of %q", got, want)
 		}
 	}
-	check(before, "AI", "personal fanart.tv key", "AcoustID key", "GnuDB", "Jellyfin", "notify-send")
+	check(before, "AI", "personal fanart.tv key", "AcoustID key", "GnuDB", "Jellyfin", "tesseract", "notify-send")
 	if err := checkAcoustIDKey(c, before); err != nil {
 		t.Error(err)
 	}
 	// From then on it is a problem instead.
-	check(after, "AI", "personal fanart.tv key", "GnuDB", "Jellyfin", "notify-send")
+	check(after, "AI", "personal fanart.tv key", "GnuDB", "Jellyfin", "tesseract", "notify-send")
 	if checkAcoustIDKey(c, after) == nil {
 		t.Error("the AcoustID key isn't missed")
 	}

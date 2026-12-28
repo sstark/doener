@@ -129,11 +129,21 @@ func (x *Identifier) CheckEpisodes(ctx context.Context, jobs []*job.Job, progres
 		}
 		total += len(Episodes(j))
 	}
+	// Tesseract alone is enough for most episodes.
+	var noAI error
 	if x.AI == nil {
-		return nil, errors.New("this needs a local AI, see [ai] in the configuration")
+		noAI = errors.New("no AI to look closer")
+	} else if err := x.AI.Check(ctx); err != nil {
+		noAI = fmt.Errorf("the AI is not available: %w", err)
 	}
-	if err := x.AI.Check(ctx); err != nil {
-		return nil, fmt.Errorf("the AI is not available: %w", err)
+	if ctx.Err() != nil {
+		return nil, ctx.Err()
+	}
+	if noAI != nil && !media.HasOCR() {
+		if x.AI == nil {
+			return nil, errors.New("this needs tesseract or a local AI, see [ai] in the configuration")
+		}
+		return nil, fmt.Errorf("%w, and tesseract is not installed", noAI)
 	}
 	id := jobs[0].Identity
 	eps, err := x.TMDB.Season(ctx, id.TMDBID, id.Season)
@@ -201,11 +211,13 @@ func (x *Identifier) CheckEpisodes(ctx context.Context, jobs []*job.Job, progres
 			progress(fmt.Sprintf("%s, title %d (%d of %d): %s", t.job.ID, c.title, len(seen)+1, total, what))
 		}
 		step("reading the credits")
-		sure, err := x.readCredits(ctx, &c, people, t, tmp)
+		sure, err := x.readCredits(ctx, &c, people, t, tmp, noAI == nil)
 		if err != nil {
 			return nil, err
 		}
-		if !sure {
+		if !sure && noAI != nil {
+			c.problems = append(c.problems, noAI.Error())
+		} else if !sure {
 			if err := x.readDialogue(ctx, &c, id, eps, options, t.path, tmp, step); err != nil {
 				return nil, err
 			}
@@ -227,7 +239,7 @@ func (x *Identifier) CheckEpisodes(ctx context.Context, jobs []*job.Job, progres
 
 // readCredits looks for known names, until they are enough to confirm the
 // episode, or all at the end clearly are those of another one. Most guest stars are at the end, on one or two of many pictures.
-func (x *Identifier) readCredits(ctx context.Context, c *clues, people cast, t closing, tmp string) (sure bool, err error) {
+func (x *Identifier) readCredits(ctx context.Context, c *clues, people cast, t closing, tmp string, ai bool) (sure bool, err error) {
 	var text strings.Builder
 	read := func(sheets [][]byte, err error) (bool, error) {
 		if ctx.Err() != nil {
@@ -258,16 +270,19 @@ func (x *Identifier) readCredits(ctx context.Context, c *clues, people cast, t c
 		// Or it is another episode, whatever the dialogue says.
 		return ahead >= enough && slices.Contains(c.filed, e) || ahead >= enough+dialogueWeight
 	}
-	if t.err == nil && media.HasOCR() {
-		// The AI has to read only what this can't.
-		for some := range slices.Chunk(t.sheets, 4) {
+	// The AI has to read only what this can't.
+	ocr := func(sheets [][]byte) (bool, error) {
+		for some := range slices.Chunk(sheets, 4) {
 			names, err := media.OCR(ctx, some)
 			if ctx.Err() != nil {
 				return false, ctx.Err()
 			}
 			if err != nil {
 				log.Print(err)
-				break
+				if !ai {
+					c.problems = append(c.problems, "credits not readable: "+err.Error())
+				}
+				return false, nil
 			}
 			text.WriteString(names + "\n")
 			c.people = people.find(text.String())
@@ -275,9 +290,22 @@ func (x *Identifier) readCredits(ctx context.Context, c *clues, people cast, t c
 				return true, nil
 			}
 		}
-		if settled() {
-			return true, nil
+		return settled(), nil
+	}
+	if t.err == nil && media.HasOCR() {
+		if sure, err := ocr(t.sheets); sure || err != nil {
+			return sure, err
 		}
+	}
+	if !ai {
+		sheets, err := media.OpeningCredits(ctx, t.path, tmp)
+		if ctx.Err() != nil {
+			return false, ctx.Err()
+		}
+		if err = cmp.Or(t.err, err); err != nil {
+			c.problems = append(c.problems, "credits not readable: "+err.Error())
+		}
+		return ocr(sheets)
 	}
 	if sure, err := read(t.sheets, t.err); sure || err != nil {
 		return sure, err

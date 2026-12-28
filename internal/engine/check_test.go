@@ -15,6 +15,7 @@ import (
 	"github.com/sstark/doener/internal/identify"
 	"github.com/sstark/doener/internal/job"
 	"github.com/sstark/doener/internal/llm"
+	"github.com/sstark/doener/internal/media"
 )
 
 // The episodes of a finished job are checked where they are, and stay as they are.
@@ -25,8 +26,10 @@ func TestCheckEpisodes(t *testing.T) {
 	f.rip()
 	j := f.work()
 	f.want(j, job.Done)
-	if _, err := f.e.ID.CheckEpisodes(context.Background(), []*job.Job{j}, func(string) {}); err == nil || !strings.Contains(err.Error(), "[ai]") {
+	if checks, err := f.e.ID.CheckEpisodes(context.Background(), []*job.Job{j}, func(string) {}); media.HasOCR() != (err == nil) || err != nil && !strings.Contains(err.Error(), "[ai]") {
 		t.Error(err)
+	} else if err == nil && (checks[0][0].Result != identify.Unclear || !strings.Contains(strings.Join(checks[0][0].Why, " "), "no AI")) {
+		t.Errorf("%+v", checks)
 	}
 
 	mux := http.NewServeMux()

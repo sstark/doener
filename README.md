@@ -10,6 +10,7 @@ answered at any time.
 doener run             # the loop
 doener status          # what is going on, from another terminal
 doener answer          # answer what has piled up
+doener check-episodes  # is every episode what it is filed as?
 ```
 
 `doener help` lists the rest, e.g. `undo` for a disc that was filed wrongly.
@@ -35,9 +36,9 @@ can read them with.
 
 1. **Install the tools**: [MakeMKV](https://www.makemkv.com) (`makemkvcon`),
    [HandBrake](https://handbrake.fr) (`HandBrakeCLI`), cdparanoia, ffmpeg, flac, eject and
-   `fpcalc` (Chromaprint). `notify-send` is for popups, `tesseract` for a faster `check-episodes`. The Nix package brings all but the
-   first two, the packages for Debian, Ubuntu and Fedora all but MakeMKV, see
-   [below](#installing-the-tools).
+   `fpcalc` (Chromaprint). `notify-send` is for popups, `tesseract` for
+   [checking episodes](#checking-episodes). The Nix package brings all but the first two, the
+   packages for Debian, Ubuntu and Fedora all but MakeMKV, see [below](#installing-the-tools).
 2. **Install doener** from [Releases](https://github.com/sstark/doener/releases):
    - Debian, Ubuntu: `sudo apt install ./doener_*_amd64.deb`
    - Fedora, with [RPM Fusion](#installing-the-tools): `sudo dnf install --allowerasing ./doener-*.x86_64.rpm`
@@ -133,23 +134,6 @@ Movies and shows, first match wins:
    asked five times with shuffled options, because it sounds sure even when it guesses
 5. you
 
-`doener check-episodes` checks the episodes of all jobs in staging, before you publish them. Name jobs
-to check only these; a part of a title is enough for all discs of a show: `doener check-episodes thrones
---season 2`. `--dry-run` only lists what would be checked. It reads the names in the credits and compares
-them with the guest stars, directors and writers that TMDB has for each episode. If that doesn't settle
-it, the dialogue is compared with the summaries as well. It needs `[ai]`, and is faster with
-[Tesseract](https://github.com/tesseract-ocr/tesseract), which reads most credits without the AI. It
-only reports:
-
-```
-S02E05  title 0  confirmed     credits (director, 3 guest stars)
-S02E06  title 1  contradicted  looks like S02E07: credits (2 guest stars)
-S02E07  title 2  unclear       no subtitles, no telling names in the credits
-S02E08  title 3  missing       could not be ripped
-```
-
-"Unclear" doesn't mean that something is wrong, only that there was too little to go by.
-
 Versions are told apart by TheDiscDB, or by the running times of the cuts in
 [Wikidata](https://www.wikidata.org). If two have the same video and one of them has more of
 your `usual` languages, only that one is kept, without asking.
@@ -186,6 +170,35 @@ Audio CDs: MusicBrainz disc ID, CD-Text, GnuDB (only with your e-mail address), 
 
 CDs are always stored as FLAC. If a song is hidden before track 1, it becomes track 0. Not every
 drive can read it; then there is a warning.
+
+## Checking episodes
+
+`doener check-episodes` tells whether the episodes in staging are really those they are filed as. It
+reads the names in their credits, and compares them with the guest stars, directors and writers that
+TMDB has for each episode. It only reports, and changes nothing:
+
+```
+S02E05  title 0  confirmed     credits (director, 3 guest stars)
+S02E06  title 1  contradicted  looks like S02E07: credits (2 guest stars)
+S02E07  title 2  unclear       no subtitles, no telling names in the credits
+S02E08  title 3  missing       could not be ripped
+```
+
+"Unclear" doesn't mean that something is wrong, only that there was too little to go by.
+
+```
+doener check-episodes                      # everything in staging
+doener check-episodes 1610 1646            # only these jobs
+doener check-episodes thrones --season 2   # all discs of a season
+doener check-episodes --dry-run            # only list what would be checked
+```
+
+Episodes that are already published are not checked, so this is most useful with
+`auto_publish = false`.
+
+It needs [Tesseract](https://github.com/tesseract-ocr/tesseract) or `[ai]`, best both. Tesseract is
+fast and usually enough. The AI reads what Tesseract can't, and compares the dialogue with the
+summaries if the credits don't settle it.
 
 ## Pictures
 
