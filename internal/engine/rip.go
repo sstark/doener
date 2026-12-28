@@ -621,6 +621,12 @@ func collect(ctx context.Context, dir string, wanted []makemkv.Title) (files []j
 			warnings = append(warnings, fmt.Sprintf("title %d is not readable", t.ID))
 			continue
 		}
+		if info.Seconds == 0 {
+			// MakeMKV writes the length last, so it was stopped before the end.
+			// Without the file, the title counts as missing and can be ripped again.
+			warnings = append(warnings, fmt.Sprintf("title %d was cut off", t.ID))
+			continue
+		}
 		if info.Seconds < 0.97*t.Seconds-5 {
 			warnings = append(warnings, fmt.Sprintf("title %d is incomplete: %.0f of %.0f seconds", t.ID, info.Seconds, t.Seconds))
 		}

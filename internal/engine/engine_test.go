@@ -983,6 +983,16 @@ func TestMissingTitles(t *testing.T) {
 			if err := os.Rename(src+"/title_t01.mkv", src+"/bad"); err != nil {
 				t.Fatal(err)
 			}
+			if !published {
+				// This time MakeMKV leaves a part of it, which has no length yet.
+				part, err := exec.Command("ffmpeg", "-v", "error", "-i", src+"/bad", "-t", "600", "-c", "copy", "-f", "matroska", "-live", "1", "-").Output()
+				if err != nil {
+					t.Fatal(err)
+				}
+				if err := os.WriteFile(src+"/title_t01.mkv", part, 0o644); err != nil {
+					t.Fatal(err)
+				}
+			}
 			f.rip()
 			j := f.work()
 			if m := j.Missing(); !slices.Equal(m, []int{1}) || len(j.Files) != 2 {
@@ -1020,6 +1030,9 @@ func TestMissingTitles(t *testing.T) {
 				return
 			}
 			f.want(old, job.Prepared)
+			if len(old.Warnings) != 0 {
+				t.Error(old.Warnings)
+			}
 			if len(old.Files) != 3 {
 				t.Fatal(old.Files)
 			}
