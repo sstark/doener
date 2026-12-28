@@ -15,7 +15,6 @@ import (
 	"github.com/sstark/doener/internal/identify"
 	"github.com/sstark/doener/internal/job"
 	"github.com/sstark/doener/internal/llm"
-	"github.com/sstark/doener/internal/tmdb"
 )
 
 // The episodes of a finished job are checked where they are, and stay as they are.
@@ -31,11 +30,6 @@ func TestCheckEpisodes(t *testing.T) {
 	}
 
 	mux := http.NewServeMux()
-	mux.HandleFunc("/tv/7/season/1", func(w http.ResponseWriter, _ *http.Request) {
-		fmt.Fprint(w, `{"episodes":[{"episode_number":1,"guest_stars":[{"name":"Anna One"},{"name":"Bert One"},{"name":"Carl One"}]},
-			{"episode_number":2,"guest_stars":[{"name":"Anna Two"},{"name":"Bert Two"},{"name":"Carl Two"}]},
-			{"episode_number":3,"crew":[{"name":"Dora Three","job":"Director"}],"guest_stars":[{"name":"Anna Three"}]}]}`)
-	})
 	mux.HandleFunc("/api/show", func(http.ResponseWriter, *http.Request) {})
 	mux.HandleFunc("/api/chat", func(w http.ResponseWriter, r *http.Request) {
 		b, _ := io.ReadAll(r.Body)
@@ -47,7 +41,6 @@ func TestCheckEpisodes(t *testing.T) {
 	srv := httptest.NewServer(mux)
 	defer srv.Close()
 	f.e.ID.AI = &llm.Client{URL: srv.URL, Model: "m"}
-	f.e.ID.TMDB = tmdb.New(srv.URL, "k", "de-DE")
 
 	before, _ := json.Marshal(j)
 	checks, err := f.e.ID.CheckEpisodes(context.Background(), j, func(string) {})

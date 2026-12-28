@@ -41,7 +41,10 @@ func services(t *testing.T) *httptest.Server {
 	reply("/tmdb/search/tv", `{"results":[{"id":7,"name":"The Knick","first_air_date":"2014-08-08"}]}`)
 	reply("/tmdb/tv/7", `{"id":7,"name":"The Knick","first_air_date":"2014-08-08","seasons":[{"season_number":1},{"season_number":2}]}`)
 	reply("/tmdb/tv/7/external_ids", `{"tvdb_id":70}`)
-	reply("/tmdb/tv/7/season/1", `{"episodes":[{"episode_number":1,"name":"Method and Madness","runtime":30},{"episode_number":2,"name":"Mr. Paris Shoes","runtime":30},{"episode_number":3,"name":"The Busy Flea","runtime":30}]}`)
+	reply("/tmdb/tv/7/season/1", `{"episodes":[
+		{"episode_number":1,"name":"Method and Madness","runtime":30,"guest_stars":[{"name":"Anna One"},{"name":"Bert One"},{"name":"Carl One"}]},
+		{"episode_number":2,"name":"Mr. Paris Shoes","runtime":30,"guest_stars":[{"name":"Anna Two"},{"name":"Bert Two"},{"name":"Carl Two"}]},
+		{"episode_number":3,"name":"The Busy Flea","runtime":30,"crew":[{"name":"Dora Three","job":"Director"}],"guest_stars":[{"name":"Anna Three"}]}]}`)
 	reply("/fanart/movies/1", `{"movieposter":[{"url":"HOST/img/de","lang":"de","likes":"9"},{"url":"HOST/img/en","lang":"en","likes":"1"}]}`)
 	reply("/fanart/tv/70", `{"tvposter":[{"url":"HOST/img/show","lang":"en","likes":"1"}],"seasonposter":[{"url":"HOST/img/s2","season":"2"},{"url":"HOST/img/s1","season":"1"}]}`)
 	reply("/img/", "picture")
