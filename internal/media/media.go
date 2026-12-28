@@ -51,8 +51,8 @@ func run(ctx context.Context, name string, args ...string) ([]byte, error) {
 	}
 	if err != nil {
 		msg := strings.TrimSpace(stderr.String())
-		if len(msg) > 500 {
-			msg = msg[len(msg)-500:]
+		if len(msg) > 800 { // the cause usually comes first
+			msg = msg[:500] + " [...] " + msg[len(msg)-300:]
 		}
 		return nil, fmt.Errorf("%s: %w: %s", name, err, msg)
 	}
@@ -191,7 +191,22 @@ func spread[T any](times []T, n int) []T {
 	return out
 }
 
-// Frames grabs n JPEG pictures, evenly spread over the title.
+// Still tells whether a title has hardly any pictures for its length. Some discs
+// have hours of audio with only a menu background. MakeMKV counts the frames; if
+// the number is unknown, it returns false.
+func (i *Info) Still() bool {
+	for _, s := range i.tracks("video") {
+		for k, v := range s.Tags { // e.g. NUMBER_OF_FRAMES-eng
+			if n, err := strconv.Atoi(v); err == nil && n > 0 && strings.HasPrefix(k, "NUMBER_OF_FRAMES") {
+				return float64(n) < i.Seconds/10
+			}
+		}
+	}
+	return false
+}
+
+// Frames grabs n JPEG pictures, evenly spread over the title. If the video ends
+// before all of them, it returns only the first picture.
 func Frames(ctx context.Context, path string, n int) ([][]byte, error) {
 	info, err := Probe(ctx, path)
 	if err != nil {
@@ -199,8 +214,15 @@ func Frames(ctx context.Context, path string, n int) ([][]byte, error) {
 	}
 	var frames [][]byte
 	var last error
-	for i := range n {
-		img, err := run(ctx, "ffmpeg", "-v", "error", "-ss", ftoa(info.Seconds*(float64(i)+0.5)/float64(n)), "-i", path,
+	for i := range n + 1 {
+		at := info.Seconds * (float64(i) + 0.5) / float64(n)
+		if i == n {
+			if len(frames) > 0 {
+				break
+			}
+			at = 0
+		}
+		img, err := run(ctx, "ffmpeg", "-v", "error", "-ss", ftoa(at), "-i", path,
 			"-map", "0:v:0", "-vf", "scale='trunc(iw*sar/2)*2':ih,scale=768:-2", "-frames:v", "1", "-c:v", "mjpeg", "-q:v", "4", "-f", "image2pipe", "-")
 		if ctx.Err() != nil {
 			return nil, ctx.Err()

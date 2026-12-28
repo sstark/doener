@@ -43,14 +43,24 @@ func (e *Engine) preview(ctx context.Context, j *job.Job, q *job.Question) {
 	e.choicePreviews(ctx, j, q)
 }
 
-// strips saves some frames of the longest titles.
+// strips saves some frames of the longest titles, except those that are only a
+// still picture with audio.
 func strips(ctx context.Context, j *job.Job) {
 	longest := slices.SortedFunc(slices.Values(j.Files), func(a, b job.File) int { return cmp.Compare(b.Seconds, a.Seconds) })
-	for _, f := range longest[:min(len(longest), 10)] {
+	n := 0
+	for _, f := range longest {
+		if n == 10 || ctx.Err() != nil {
+			break
+		}
 		path := TitlePreview(j, f.Title)
 		if exists(path) {
+			n++
 			continue
 		}
+		if info, err := media.Probe(ctx, abs(j, f.Name)); err == nil && info.Still() {
+			continue
+		}
+		n++
 		frames, err := media.Frames(ctx, abs(j, f.Name), 5)
 		if err != nil {
 			log.Printf("%s: %v", j.ID, err)
