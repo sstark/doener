@@ -1,12 +1,116 @@
 package main
 
 import (
+	"context"
 	"errors"
+	"fmt"
+	"os"
 	"os/exec"
+	"strings"
 	"time"
 
 	"github.com/sstark/doener/internal/config"
+	"github.com/sstark/doener/internal/drive"
+	"github.com/sstark/doener/internal/engine"
+	"github.com/sstark/doener/internal/jellyfin"
+	"github.com/sstark/doener/internal/kernlog"
+	"github.com/sstark/doener/internal/library"
+	"github.com/sstark/doener/internal/llm"
+	"github.com/sstark/doener/internal/termimg"
 )
+
+func (a *app) doctor(ctx context.Context) error {
+	bad := 0
+	check := func(what string, err error) {
+		if err != nil {
+			bad++
+			fmt.Printf("✗ %s: %v\n", what, err)
+			return
+		}
+		fmt.Println("✓", what)
+	}
+	for _, t := range engine.Tools(a.config) {
+		_, err := exec.LookPath(t)
+		check(t, err)
+	}
+	drives := a.config.Drives
+	if len(drives) == 0 {
+		drives = drive.Detect()
+	}
+	if len(drives) == 0 {
+		check("optical drive", errors.New("none found"))
+	}
+	for _, d := range drives {
+		_, err := drive.Status(d)
+		check("drive "+d, err)
+	}
+	check("staging "+a.config.StagingDir, os.MkdirAll(a.config.StagingDir, 0o755))
+	check("movies "+a.config.Library.Movies, library.CheckRoot(a.config.Library.Movies))
+	check("shows "+a.config.Library.Shows, library.CheckRoot(a.config.Library.Shows))
+	check("music "+a.config.Library.Music, library.CheckRoot(a.config.Library.Music))
+	key, err := a.config.TMDB.Key()
+	if err == nil && key == "" {
+		err = errors.New("missing; movies and shows have to be entered by hand")
+	}
+	check("TMDB key", err)
+	if key, err := a.config.Fanart.Key(); a.config.Fanart.URL != "" && (err != nil || key != "") {
+		check("personal fanart.tv key", err)
+	}
+	now := time.Now()
+	if a.config.AcoustID.URL != "" {
+		key, _ := a.config.AcoustID.Key()
+		if err := checkAcoustIDKey(a.config, now); err != nil || key != "" {
+			check("AcoustID key", err)
+		}
+	}
+	if f := a.config.MakeMKV.KeyFile; f != "" {
+		_, err := config.ReadSecret(f)
+		check("MakeMKV key file", err)
+	}
+	if c := a.config.Encode; c.Enabled {
+		help, _ := exec.Command(c.Command, "--help").Output()
+		var err error
+		if !strings.Contains(string(help), " "+c.Encoder+"\n") {
+			err = errors.New("not available in " + c.Command)
+		}
+		check("encoder "+c.Encoder, err)
+	}
+	if a.config.AI.Enabled {
+		check("AI model "+a.config.AI.Model, (&llm.Client{URL: a.config.AI.URL, Model: a.config.AI.Model}).Check(ctx))
+	}
+	if c := a.config.Jellyfin; c.URL != "" {
+		key, err := c.Key()
+		if err == nil {
+			var server *jellyfin.Client
+			if server, err = jellyfin.New(c.URL, key); err == nil {
+				err = server.Check(ctx)
+			}
+		}
+		check("Jellyfin "+c.URL, err)
+	}
+	optional := unused(a.config, now)
+	if !kernlog.Available(ctx) {
+		optional = append(optional, "kernel log: not readable; it tells where a disc has read errors while it is still being ripped "+
+			"(journalctl -k, for members of the group systemd-journal)")
+	}
+	if len(optional) > 0 || isTerminal(os.Stdout) {
+		fmt.Println("\nOptional:")
+	}
+	for _, o := range optional {
+		fmt.Println("-", o)
+	}
+	if isTerminal(os.Stdout) {
+		if t, err := termimg.Detect(os.Stdout); err != nil {
+			fmt.Println("- pictures: none,", err)
+		} else if err := t.Grid(os.Stdout, []termimg.Picture{{Data: logoPicture, Caption: "- pictures: they work if you see the logo here"}}, 6); err != nil {
+			check("pictures", err)
+		}
+	}
+	if bad > 0 {
+		return fmt.Errorf("%d problems", bad)
+	}
+	return nil
+}
 
 // acoustIDKeyRequired is when AcoustID starts to refuse lookups without a user key:
 // https://blog.acoustid.org/posts/2026-11-19-user-api-keys-required-for-lookups/
