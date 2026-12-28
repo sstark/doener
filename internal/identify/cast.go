@@ -9,7 +9,9 @@ import (
 	"github.com/sstark/doener/internal/tmdb"
 )
 
-// cast knows who is in the credits of which episode, according to TMDB.
+// cast knows who is in the credits of which episode, according to TMDB. The rest
+// of the crew is ignored: TMDB has more than a hundred of them for some episodes
+// and only a few for others, so any credits would look like the former.
 type cast struct {
 	episodes []int
 	roles    map[string]map[int]string // by name and episode
@@ -33,8 +35,6 @@ func newCast(eps []tmdb.Episode) cast {
 				add(p, "director")
 			case "Writer", "Teleplay", "Story", "Screenplay":
 				add(p, "writer")
-			default:
-				add(p, "crew")
 			}
 		}
 		for _, p := range e.Guests {

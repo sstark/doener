@@ -67,6 +67,46 @@ func TestJudge(t *testing.T) {
 	}
 }
 
+// Some episodes have the whole crew in TMDB, most don't.
+func TestJudgeCrew(t *testing.T) {
+	eps := credited(8)
+	names := []string{"Guest One", "Visitor One"}
+	for _, n := range []string{"Runner", "Driver", "Painter", "Plumber"} {
+		eps[7].Crew = append(eps[7].Crew, tmdb.Person{Name: "Some " + n, Job: "Visual Effects"})
+		names = append(names, "Some "+n)
+	}
+	if r := judge([]clues{{filed: []int{1}, people: names}}, newCast(eps))[0]; r.Result != Confirmed {
+		t.Errorf("%+v", r)
+	}
+}
+
+// Every disc has a title 0.
+func TestJudgeSeveralDiscs(t *testing.T) {
+	people := newCast(credited(8))
+	got := judge([]clues{{filed: []int{1}, people: []string{"Guest One", "Visitor One"}}, {filed: []int{2}, people: []string{"Guest Three", "Visitor Three"}}}, people)
+	if got[0].Result != Confirmed || got[1].Result != Contradicted || got[1].Looks != 3 {
+		t.Errorf("%+v", got)
+	}
+}
+
+func TestSeasons(t *testing.T) {
+	disc := func(id string, show, season, episode int) *job.Job {
+		return &job.Job{ID: id, Files: []job.File{{}}, Identity: &job.Identity{Type: "tv", Title: fmt.Sprint("Show ", show), TMDBID: show, Season: season,
+			Items: map[int]job.Item{0: {Role: job.RoleEpisode, Episodes: []int{episode}}}}}
+	}
+	var got []string
+	for _, s := range Seasons([]*job.Job{disc("a", 2, 1, 1), disc("b", 1, 2, 4), disc("c", 1, 2, 1), disc("d", 1, 1, 9)}) {
+		ids := ""
+		for _, j := range s {
+			ids += j.ID
+		}
+		got = append(got, ids)
+	}
+	if s := strings.Join(got, " "); s != "d cb a" {
+		t.Error(s)
+	}
+}
+
 // If TMDB doesn't know the guest stars of an episode, recurring ones must not
 // make it look like another.
 func TestJudgeWithoutCredits(t *testing.T) {

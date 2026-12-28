@@ -25,7 +25,7 @@ func TestCheckEpisodes(t *testing.T) {
 	f.rip()
 	j := f.work()
 	f.want(j, job.Done)
-	if _, err := f.e.ID.CheckEpisodes(context.Background(), j, func(string) {}); err == nil || !strings.Contains(err.Error(), "[ai]") {
+	if _, err := f.e.ID.CheckEpisodes(context.Background(), []*job.Job{j}, func(string) {}); err == nil || !strings.Contains(err.Error(), "[ai]") {
 		t.Error(err)
 	}
 
@@ -43,15 +43,15 @@ func TestCheckEpisodes(t *testing.T) {
 	f.e.ID.AI = &llm.Client{URL: srv.URL, Model: "m"}
 
 	before, _ := json.Marshal(j)
-	checks, err := f.e.ID.CheckEpisodes(context.Background(), j, func(string) {})
+	checks, err := f.e.ID.CheckEpisodes(context.Background(), []*job.Job{j}, func(string) {})
 	if err != nil {
 		t.Fatal(err)
 	}
 	credits := []string{"credits (3 guest stars)"}
-	if want := []identify.Check{
+	if want := [][]identify.Check{{
 		{Title: 0, Episodes: []int{1}, Result: identify.Contradicted, Looks: 2, Why: credits},
 		{Title: 1, Episodes: []int{2}, Result: identify.Confirmed, Why: credits},
-	}; !reflect.DeepEqual(checks, want) {
+	}}; !reflect.DeepEqual(checks, want) {
 		t.Errorf("%+v", checks)
 	}
 	if after, _ := json.Marshal(f.get(j.ID)); string(after) != string(before) {

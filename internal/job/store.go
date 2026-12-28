@@ -123,6 +123,23 @@ func (s *Store) Get(id string) (*Job, error) { return s.read(s.path(id)) }
 
 // Find resolves an ID, or an unambiguous part of one or of a title.
 func (s *Store) Find(part string) (*Job, error) {
+	hits, err := s.Matches(part)
+	if err != nil {
+		return nil, err
+	}
+	if len(hits) == 1 {
+		return hits[0], nil
+	}
+	msg := fmt.Sprintf("%q matches %d jobs:", part, len(hits))
+	for _, j := range hits {
+		msg += fmt.Sprintf("\n  %s  %s", j.ID, j.Name())
+	}
+	return nil, errors.New(msg)
+}
+
+// Matches returns all jobs with this part in their ID or, if there are none, in
+// their title. It is an error if there are none at all.
+func (s *Store) Matches(part string) ([]*Job, error) {
 	jobs, err := s.List()
 	if err != nil {
 		return nil, err
@@ -130,7 +147,7 @@ func (s *Store) Find(part string) (*Job, error) {
 	var hits []*Job
 	for _, j := range jobs {
 		if j.ID == part {
-			return j, nil
+			return []*Job{j}, nil
 		}
 		if strings.Contains(j.ID, part) {
 			hits = append(hits, j)
@@ -143,17 +160,10 @@ func (s *Store) Find(part string) (*Job, error) {
 			}
 		}
 	}
-	switch len(hits) {
-	case 0:
+	if len(hits) == 0 {
 		return nil, fmt.Errorf("no job %q", part)
-	case 1:
-		return hits[0], nil
 	}
-	msg := fmt.Sprintf("%q matches %d jobs:", part, len(hits))
-	for _, j := range hits {
-		msg += fmt.Sprintf("\n  %s  %s", j.ID, j.Name())
-	}
-	return nil, errors.New(msg)
+	return hits, nil
 }
 
 // Update changes a job atomically. If fn fails nothing is saved.

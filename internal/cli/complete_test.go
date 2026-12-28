@@ -63,7 +63,7 @@ func TestCompletion(t *testing.T) {
 		{"show|" + done + "|", ""},
 		{"publish|", ready},
 		{"undo|", show + " " + done},
-		{"check-episodes|", show},
+		{"check-episodes|", ""},
 		{"extras|", versions + " " + langs + " " + ready + " " + done},
 		{"mitalles|", versions + " " + langs + " " + ready + " " + done},
 		{"retry|", started + " " + versions + " " + langs + " " + ready},
@@ -87,6 +87,63 @@ func TestCompletion(t *testing.T) {
 
 	if _, text := complete("answer", versions, ""); !strings.Contains(text, "keep\tkeep several versions (keep 1, 3), or name one in its file name (keep 1, 2=Uncut)\n") {
 		t.Error(text)
+	}
+
+	// Whole seasons can be checked.
+	knick := func(season int) string {
+		return add(job.Job{Kind: job.Video, State: job.Prepared, Files: []job.File{{Title: 0, Name: "a.mkv"}}, Identity: &job.Identity{Type: "tv", Title: "The Knick", TMDBID: 7, Season: season,
+			Items: map[int]job.Item{0: {Role: job.RoleEpisode, Episodes: []int{2}}}}})
+	}
+	first, second, tenth := knick(1), knick(1), knick(10)
+	if _, text := complete("check-episodes", ""); !strings.HasPrefix(text, "The Knick, season 1\t2 jobs\n"+tenth+"\t") {
+		t.Error(text)
+	}
+	a, err := newApp(conf)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []struct {
+		word   string
+		season int
+		want   string
+	}{
+		{"", -1, first + " " + second + " " + tenth},
+		{"knick", -1, first + " " + second + " " + tenth},
+		{"knick", 1, first + " " + second},
+		{"the knick, season 1", -1, first + " " + second},
+		{second, -1, second},
+		{"knick", 3, "knick: nothing of season 3 in staging"},
+		{show, -1, show + ": already published, and only jobs in staging are checked"},
+		{ready, -1, ready + ": this is no show"},
+	} {
+		var words []string
+		if c.word != "" {
+			words = []string{c.word}
+		}
+		jobs, _, err := a.toCheck(words, c.season)
+		var ids []string
+		for _, j := range jobs {
+			ids = append(ids, j.ID)
+		}
+		got := strings.Join(ids, " ")
+		if err != nil {
+			got = err.Error()
+		}
+		if got != c.want {
+			t.Errorf("%s, %d: want %q, got %q", c.word, c.season, c.want, got)
+		}
+	}
+
+	var out bytes.Buffer
+	a.out = &out
+	jobs, skipped, err := a.toCheck(nil, 10)
+	if err != nil {
+		t.Fatal(err)
+	}
+	a.printPlan(jobs, skipped)
+	if s := out.String(); !strings.HasPrefix(s, tenth+"  The Knick, season 10\nS10E02  title 0  a.mkv\n") ||
+		!strings.Contains(s, "Left out: "+ripping+"  LEON: ") || !strings.Contains(s, "Files that would be checked: 1\n") {
+		t.Error(s)
 	}
 
 	// Titles are as good as IDs.

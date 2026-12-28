@@ -57,10 +57,19 @@ func Subtitles(ctx context.Context, path, language, tmp string, n int) (text str
 	}
 	times = spread(times, n)
 
-	// Draw them on black, keep one picture per line, cut off the lower third
-	// and stack the lines.
+	// Cut out the lower third, draw it on black, one picture per line, and stack
+	// the lines. Anything that is done with all pictures instead of only those
+	// that are kept takes very long.
 	const fps = 2
 	w, h := info.size()
+	if s, err := Probe(ctx, sub); err == nil { // the video may have lost its black bars
+		for _, s := range s.tracks("subtitle") {
+			if s.Width > 0 && s.Height > 0 {
+				w, h = s.Width, s.Height
+			}
+		}
+	}
+	top := h * 66 / 100
 	var pick []string
 	last := -1
 	for _, t := range times {
@@ -74,8 +83,8 @@ func Subtitles(ctx context.Context, path, language, tmp string, n int) (text str
 	for g := range slices.Chunk(pick, 20) {
 		groups = append(groups, "("+strings.Join(g, "+")+")")
 	}
-	filter := fmt.Sprintf("color=black:s=%dx%d:r=%d:d=%.0f[bg];[bg][0:s:0]overlay=eof_action=pass,select='%s',crop=iw:ih*0.34:0:ih*0.66,scale=960:-2,tile=1x%d",
-		w, h, fps, times[len(times)-1]+3, strings.Join(groups, "+"), linesPerSheet)
+	filter := fmt.Sprintf("color=black:s=%dx%d:r=%d:d=%.0f,select='%s'[bg];[0:s:0]crop=iw:%[2]d:0:%[6]d[text];[bg][text]overlay=eof_action=pass:format=rgb,scale=960:-2,tile=1x%[7]d",
+		w, h-top, fps, times[len(times)-1]+3, strings.Join(groups, "+"), top, linesPerSheet)
 	script := filepath.Join(dir, "filter")
 	if err := os.WriteFile(script, []byte(filter), 0o600); err != nil {
 		return "", nil, err

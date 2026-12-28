@@ -50,6 +50,25 @@ func jobs(path string, offered func(*job.Job) bool) (out []cobra.Completion) {
 	return out
 }
 
+// completeChecks offers the jobs with episodes in staging, and seasons with several jobs.
+func completeChecks(path *string) cobra.CompletionFunc {
+	return func(_ *cobra.Command, args []string, _ string) (out []cobra.Completion, _ cobra.ShellCompDirective) {
+		offered := func(j *job.Job) bool {
+			return inStaging(j) && identify.Checkable(j) == nil && !slices.Contains(args, j.ID)
+		}
+		if a, err := newApp(*path); err == nil {
+			all, _ := a.store.List()
+			all = slices.DeleteFunc(all, func(j *job.Job) bool { return !offered(j) })
+			for _, season := range identify.Seasons(all) {
+				if name := season[0].Name(); len(season) > 1 && !slices.Contains(args, name) {
+					out = append(out, describe(name, fmt.Sprintf("%d jobs", len(season))))
+				}
+			}
+		}
+		return append(out, jobs(*path, offered)...), complete
+	}
+}
+
 func describe(value, text string) cobra.Completion {
 	return cobra.CompletionWithDesc(value, shorten(strings.Join(strings.Fields(text), " "), 110))
 }

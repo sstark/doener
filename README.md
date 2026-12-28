@@ -133,10 +133,11 @@ Movies and shows, first match wins:
    asked five times with shuffled options, because it sounds sure even when it guesses
 5. you
 
-`doener check-episodes <job>` checks the result, before or after publishing. The local AI reads the
-names in the credits, which are compared with the guest stars, directors and writers that TMDB has
-for each episode. If that doesn't confirm the episode, the dialogue is compared with the summaries
-as well. It needs `[ai]`, takes a minute or more per episode, and only reports:
+`doener check-episodes` checks the episodes of all jobs in staging, before you publish them. Name jobs
+to check only these; a part of a title is enough for all discs of a show: `doener check-episodes thrones
+--season 2`. `--dry-run` only lists what would be checked. It reads the names in the credits and compares
+them with the guest stars, directors and writers that TMDB has for each episode. If that doesn't settle
+it, the dialogue is compared with the summaries as well. It needs `[ai]`, and only reports:
 
 ```
 S02E05  title 0  confirmed     credits (director, 3 guest stars)

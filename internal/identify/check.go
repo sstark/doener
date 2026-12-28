@@ -59,14 +59,14 @@ func Checkable(j *job.Job) error {
 		return errors.New("this is no show")
 	case j.Identity.TMDBID == 0:
 		return errors.New("this show was entered by hand, so there is nothing to compare it with")
-	case len(filed(j)) == 0:
+	case len(Episodes(j)) == 0:
 		return errors.New("there are no episodes")
 	}
 	return nil
 }
 
-// filed returns the titles that are episodes, in the order of the episodes.
-func filed(j *job.Job) (files []job.File) {
+// Episodes returns the titles that are episodes, in the order of the episodes.
+func Episodes(j *job.Job) (files []job.File) {
 	for _, f := range j.Files {
 		if item := j.Identity.Items[f.Title]; item.Role == job.RoleEpisode && len(item.Episodes) > 0 {
 			files = append(files, f)
@@ -78,11 +78,55 @@ func filed(j *job.Job) (files []job.File) {
 	return files
 }
 
-// CheckEpisodes compares the episodes of a job with their dialogue and credits.
-// It changes nothing. progress is told what is being done.
-func (x *Identifier) CheckEpisodes(ctx context.Context, j *job.Job, progress func(string)) ([]Check, error) {
-	if err := Checkable(j); err != nil {
-		return nil, err
+// Seasons sorts jobs into those that belong to the same season of a show, in
+// the order of the seasons and episodes. All have to be checkable.
+func Seasons(jobs []*job.Job) (seasons [][]*job.Job) {
+	jobs = slices.Clone(jobs)
+	first := func(j *job.Job) int { return j.Identity.Items[Episodes(j)[0].Title].Episodes[0] }
+	slices.SortStableFunc(jobs, func(a, b *job.Job) int {
+		return cmp.Or(cmp.Compare(a.Identity.Title, b.Identity.Title), cmp.Compare(a.Identity.TMDBID, b.Identity.TMDBID),
+			cmp.Compare(a.Identity.Season, b.Identity.Season), cmp.Compare(first(a), first(b)))
+	})
+	for _, j := range jobs {
+		if n := len(seasons); n > 0 && sameSeason(seasons[n-1][0], j) {
+			seasons[n-1] = append(seasons[n-1], j)
+		} else {
+			seasons = append(seasons, []*job.Job{j})
+		}
+	}
+	return seasons
+}
+
+func sameSeason(a, b *job.Job) bool {
+	return a.Identity.TMDBID == b.Identity.TMDBID && a.Identity.Season == b.Identity.Season
+}
+
+// closing is a title with the pictures of its closing credits.
+type closing struct {
+	job    *job.Job
+	file   job.File
+	path   string
+	sheets [][]byte
+	gone   error // there is no file
+	err    error // the credits are not readable
+}
+
+// CheckEpisodes compares the episodes of jobs with their dialogue and credits.
+// The jobs have to be of the same season, and there is one list for each. It
+// changes nothing. progress is told what is being done.
+func (x *Identifier) CheckEpisodes(ctx context.Context, jobs []*job.Job, progress func(string)) ([][]Check, error) {
+	if len(jobs) == 0 {
+		return nil, errors.New("there is nothing to check")
+	}
+	total := 0
+	for _, j := range jobs {
+		if err := Checkable(j); err != nil {
+			return nil, err
+		}
+		if !sameSeason(jobs[0], j) {
+			return nil, errors.New("these are different seasons")
+		}
+		total += len(Episodes(j))
 	}
 	if x.AI == nil {
 		return nil, errors.New("this needs a local AI, see [ai] in the configuration")
@@ -90,7 +134,7 @@ func (x *Identifier) CheckEpisodes(ctx context.Context, j *job.Job, progress fun
 	if err := x.AI.Check(ctx); err != nil {
 		return nil, fmt.Errorf("the AI is not available: %w", err)
 	}
-	id := j.Identity
+	id := jobs[0].Identity
 	eps, err := x.TMDB.Season(ctx, id.TMDBID, id.Season)
 	if err != nil {
 		return nil, err
@@ -118,65 +162,140 @@ func (x *Identifier) CheckEpisodes(ctx context.Context, j *job.Job, progress fun
 	}
 	defer os.RemoveAll(tmp)
 
-	files := filed(j)
-	var seen []clues
-	for i, f := range files {
-		c := clues{title: f.Title, filed: id.Items[f.Title].Episodes}
-		step := func(what string) { progress(fmt.Sprintf("title %d (%d of %d): %s", f.Title, i+1, len(files), what)) }
-		path, err := whereabouts(j, f)
-		if err != nil {
-			c.problems = append(c.problems, err.Error())
-			seen = append(seen, c)
-			continue
-		}
-		step("reading the credits")
-		sheets, err := media.Credits(ctx, path, tmp)
-		if ctx.Err() != nil {
-			return nil, ctx.Err()
-		}
-		if err != nil {
-			c.problems = append(c.problems, "credits not readable: "+err.Error())
-		} else {
-			text, err := x.AI.Names(ctx, sheets)
-			if err != nil {
-				return nil, err
-			}
-			c.people = people.find(text)
-		}
-		if e, ahead := c.best(people, nil); ahead >= enough && slices.Contains(c.filed, e) {
-			// Clear enough, and the subtitles take longer than everything else.
-			seen = append(seen, c)
-			continue
-		}
-		step("reading the subtitles")
-		dialogue, err := x.dialogue(ctx, path, tmp)
-		switch {
-		case ctx.Err() != nil:
-			return nil, ctx.Err()
-		case errors.Is(err, media.ErrNoSubtitles) || err == nil && dialogue == "":
-			c.problems = append(c.problems, "no subtitles")
-		case err != nil:
-			c.problems = append(c.problems, "subtitles not readable: "+err.Error())
-		default:
-			step("comparing the dialogue")
-			v, err := x.AI.Choose(ctx, fmt.Sprintf("This is some of the dialogue of one episode of the TV show %q, season %d:\n\n%s\nWhich episode is it?",
-				id.Title, id.Season, dialogue), options, nil)
-			if err != nil {
-				return nil, err
-			}
-			c.votes = map[int]float64{}
-			for i, share := range v.Votes {
-				if i >= 0 {
-					c.votes[eps[i].Number] = share
+	// While the AI reads the credits of a title, get those of the next one.
+	ctx, cancel := context.WithCancel(ctx)
+	titles := make(chan closing)
+	go func() {
+		defer close(titles)
+		for _, j := range jobs {
+			for _, f := range Episodes(j) {
+				c := closing{job: j, file: f}
+				if c.path, c.gone = whereabouts(j, f); c.gone == nil {
+					c.sheets, c.err = media.ClosingCredits(ctx, c.path, tmp)
+				}
+				select {
+				case titles <- c:
+				case <-ctx.Done():
+					return
 				}
 			}
-			if len(c.votes) == 0 {
-				c.problems = append(c.problems, "the dialogue fits no summary")
+		}
+	}()
+	defer func() { // before the directory is removed
+		cancel()
+		for range titles {
+		}
+	}()
+
+	var seen []clues
+	progress("reading the credits")
+	for t := range titles {
+		c := clues{title: t.file.Title, filed: t.job.Identity.Items[t.file.Title].Episodes}
+		if t.gone != nil {
+			c.problems = append(c.problems, t.gone.Error())
+			seen = append(seen, c)
+			continue
+		}
+		step := func(what string) {
+			progress(fmt.Sprintf("%s, title %d (%d of %d): %s", t.job.ID, c.title, len(seen)+1, total, what))
+		}
+		step("reading the credits")
+		sure, err := x.readCredits(ctx, &c, people, t, tmp)
+		if err != nil {
+			return nil, err
+		}
+		if !sure {
+			if err := x.readDialogue(ctx, &c, id, eps, options, t.path, tmp, step); err != nil {
+				return nil, err
 			}
 		}
 		seen = append(seen, c)
 	}
-	return withLost(j, judge(seen, people)), nil
+	if ctx.Err() != nil {
+		return nil, ctx.Err()
+	}
+	var out [][]Check
+	checks := judge(seen, people)
+	for _, j := range jobs {
+		n := len(Episodes(j))
+		out = append(out, withLost(j, slices.Clone(checks[:n])))
+		checks = checks[n:]
+	}
+	return out, nil
+}
+
+// readCredits looks for known names, until they are enough to confirm the
+// episode, or all at the end clearly are those of another one. Most guest stars are at the end, on one or two of many pictures.
+func (x *Identifier) readCredits(ctx context.Context, c *clues, people cast, t closing, tmp string) (sure bool, err error) {
+	var text strings.Builder
+	read := func(sheets [][]byte, err error) (bool, error) {
+		if ctx.Err() != nil {
+			return false, ctx.Err()
+		}
+		if err != nil {
+			c.problems = append(c.problems, "credits not readable: "+err.Error())
+			return false, nil
+		}
+		for _, s := range sheets {
+			names, err := x.AI.Names(ctx, [][]byte{s})
+			if err != nil {
+				return false, err
+			}
+			text.WriteString(names + "\n")
+			c.people = people.find(text.String())
+			if e, ahead := c.best(people, nil); ahead >= enough && slices.Contains(c.filed, e) {
+				return true, nil
+			}
+		}
+		return false, nil
+	}
+	if !slices.ContainsFunc(c.filed, people.covers) {
+		return false, nil // names wouldn't count
+	}
+	settled := func() bool {
+		e, ahead := c.best(people, nil)
+		// Or it is another episode, whatever the dialogue says.
+		return ahead >= enough && slices.Contains(c.filed, e) || ahead >= enough+dialogueWeight
+	}
+	if sure, err := read(t.sheets, t.err); sure || err != nil {
+		return sure, err
+	}
+	if settled() {
+		return true, nil
+	}
+	return read(media.OpeningCredits(ctx, t.path, tmp))
+}
+
+// readDialogue lets the AI compare the subtitles with the summaries.
+func (x *Identifier) readDialogue(ctx context.Context, c *clues, id *job.Identity, eps []tmdb.Episode, options []string, path, tmp string, step func(string)) error {
+	step("reading the subtitles")
+	dialogue, err := x.dialogue(ctx, path, tmp)
+	switch {
+	case ctx.Err() != nil:
+		return ctx.Err()
+	case errors.Is(err, media.ErrNoSubtitles) || err == nil && dialogue == "":
+		c.problems = append(c.problems, "no subtitles")
+		return nil
+	case err != nil:
+		c.problems = append(c.problems, "subtitles not readable: "+err.Error())
+		return nil
+	}
+	step("comparing the dialogue")
+	v, err := x.AI.Choose(ctx, fmt.Sprintf("This is some of the dialogue of one episode of the TV show %q, season %d:\n\n%s\nWhich episode is it?",
+		id.Title, id.Season, dialogue), options, nil)
+	if err != nil {
+		return err
+	}
+	c.votes = map[int]float64{}
+	for i, share := range v.Votes {
+		if i >= 0 {
+			c.votes[eps[i].Number] = share
+		}
+	}
+	if len(c.votes) == 0 {
+		c.problems = append(c.problems, "the dialogue fits no summary")
+	}
+	return nil
 }
 
 // withLost adds the episodes that could not be ripped, in their place.
@@ -254,23 +373,23 @@ func (c clues) score(people cast, episode int) float64 {
 	return sum
 }
 
-// judge compares the clues of all titles of a disc.
+// judge compares the clues of all titles, which may be of several discs.
 func judge(all []clues, people cast) (out []Check) {
 	// An episode that is certainly one title can't be another one, so the
 	// second round looks only at the rest.
 	claimed := map[int]bool{}
-	sure := map[int]int{}
-	for _, c := range all {
+	sure := map[int]int{} // by position, as every disc has a title 0
+	for i, c := range all {
 		if e, ahead := c.best(people, nil); ahead >= enough {
-			sure[c.title] = e
+			sure[i] = e
 		}
 	}
 	for _, e := range sure {
 		claimed[e] = true
 	}
-	for _, c := range all {
+	for i, c := range all {
 		check := Check{Title: c.title, Episodes: c.filed, Result: Unclear}
-		e, ok := sure[c.title]
+		e, ok := sure[i]
 		if !ok {
 			var ahead float64
 			e, ahead = c.best(people, claimed)
@@ -330,10 +449,10 @@ func (c clues) reasons(people cast, episode int) (why []string) {
 		}
 	}
 	var parts []string
-	for _, role := range []string{"director", "writer", "crew", "guest star"} {
+	for _, role := range []string{"director", "writer", "guest star"} {
 		switch n := count[role]; {
 		case n == 0:
-		case n == 1 || role == "crew":
+		case n == 1:
 			parts = append(parts, role)
 		default:
 			parts = append(parts, fmt.Sprintf("%d %ss", n, role))
