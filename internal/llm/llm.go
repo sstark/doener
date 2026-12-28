@@ -23,6 +23,7 @@ type Verdict struct {
 	Choice     int
 	Confidence float64 // share of the votes
 	Reason     string
+	Votes      map[int]float64 // shares of all options that were chosen, -1 = none
 }
 
 const timeout = 5 * time.Minute
@@ -133,7 +134,11 @@ material points to any of them.`)
 			best = i
 		}
 	}
-	return Verdict{best, float64(count[best]) / votes, reasons[best]}, nil
+	shares := map[int]float64{}
+	for i, n := range count {
+		shares[i] = float64(n) / votes
+	}
+	return Verdict{best, shares[best], reasons[best], shares}, nil
 }
 
 // withoutLoops cleans up what a model has read. On an almost empty picture it
@@ -162,6 +167,21 @@ func (c *Client) Read(ctx context.Context, images [][]byte) (string, error) {
 		var s string
 		if err := c.chat(ctx, "These are movie subtitles. Write down exactly the text you see, one subtitle per line, and nothing else.",
 			[][]byte{img}, nil, &s); err != nil {
+			return "", err
+		}
+		b.WriteString(withoutLoops(s))
+	}
+	return b.String(), nil
+}
+
+// Names writes down the people in pictures with credits. It isn't told whom to
+// expect, as it would then see them.
+func (c *Client) Names(ctx context.Context, images [][]byte) (string, error) {
+	var b strings.Builder
+	for _, img := range images {
+		var s string
+		if err := c.chat(ctx, "These are frames of a TV episode, some of them may have credits. Write down every name of a person that you can read, "+
+			"one per line, exactly as written, and nothing else. If there is no text, answer with -.", [][]byte{img}, nil, &s); err != nil {
 			return "", err
 		}
 		b.WriteString(withoutLoops(s))

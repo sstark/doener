@@ -14,6 +14,7 @@ import (
 
 	"github.com/sstark/doener/internal/config"
 	"github.com/sstark/doener/internal/engine"
+	"github.com/sstark/doener/internal/identify"
 	"github.com/sstark/doener/internal/job"
 	"github.com/sstark/doener/internal/version"
 )
@@ -146,6 +147,8 @@ func rootCommand() *cobra.Command {
 	answer.Flags().SetInterspersed(false) // the answer is free text
 	forJob("show", "Show everything about a job", func(*job.Job) bool { return true },
 		func(a *app, j *job.Job) error { a.show(j); return nil })
+	forJob("check-episodes", "Compare the episodes of a job with their dialogue and credits", func(j *job.Job) bool { return identify.Checkable(j) == nil },
+		(*app).checkEpisodes)
 	add("jobs", &cobra.Command{Use: "publish [job]", Short: "Move finished jobs to the library, if auto_publish is off", Args: cobra.MaximumNArgs(1),
 		ValidArgsFunction: completeJob(&path, func(j *job.Job) bool { return j.State == job.Prepared && !j.Publish })},
 		func(a *app, _ *cobra.Command, args []string) error { return a.publish(args) })

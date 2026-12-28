@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/sstark/doener/internal/golden"
+	"github.com/sstark/doener/internal/identify"
 	"github.com/sstark/doener/internal/job"
 )
 
@@ -75,4 +76,11 @@ func TestOutput(t *testing.T) {
 		t.Fatal(err)
 	}
 	golden.Check(t, "testdata/output/status.txt", out.String())
+	out.Reset()
+	a.printChecks(jobs[3], []identify.Check{
+		{Title: 0, Episodes: []int{1}, Result: identify.Confirmed, Why: []string{"dialogue", "credits (3 guest stars)"}},
+		{Title: 1, Episodes: []int{2}, Result: identify.Contradicted, Looks: 3, Why: []string{"credits (director, 2 guest stars)"}},
+		{Title: 3, Episodes: []int{3, 4}, Result: identify.Unclear, Why: []string{"no subtitles", "no telling names in the credits"}},
+	})
+	golden.Check(t, "testdata/output/check-episodes.txt", out.String())
 }

@@ -1,0 +1,5 @@
+261228-0103  The Knick, season 1
+S01E01     title 0  confirmed     dialogue, credits (3 guest stars)
+S01E02     title 1  contradicted  looks like S01E03: credits (director, 2 guest stars)
+S01E03E04  title 3  unclear       no subtitles, no telling names in the credits
+Nothing was changed. To correct it: doener undo 261228-0103

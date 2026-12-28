@@ -52,6 +52,15 @@ type Episode struct {
 	Name     string `json:"name"`
 	Overview string `json:"overview"`
 	Runtime  int    `json:"runtime"`
+
+	Crew   []Person `json:"crew"`
+	Guests []Person `json:"guest_stars"`
+}
+
+// Person is somebody in the credits of an episode.
+type Person struct {
+	Name string `json:"name"`
+	Job  string `json:"job"` // crew only, e.g. Director
 }
 
 type raw struct {
@@ -103,7 +112,9 @@ func (c *Client) get(ctx context.Context, path string, q url.Values, out any) er
 	if q == nil {
 		q = url.Values{}
 	}
-	q.Set("language", c.language)
+	if !q.Has("language") {
+		q.Set("language", c.language)
+	}
 	h := http.Header{}
 	if strings.HasPrefix(c.key, "eyJ") { // v4 token
 		h.Set("Authorization", "Bearer "+c.key)
@@ -151,10 +162,15 @@ func (c *Client) TVDB(ctx context.Context, show int) (int, error) {
 	return res.ID, err
 }
 
+// Season returns the episodes in the configured language.
 func (c *Client) Season(ctx context.Context, show, season int) ([]Episode, error) {
+	return c.SeasonIn(ctx, show, season, c.language)
+}
+
+func (c *Client) SeasonIn(ctx context.Context, show, season int, language string) ([]Episode, error) {
 	var res struct {
 		Episodes []Episode `json:"episodes"`
 	}
-	err := c.get(ctx, fmt.Sprintf("/tv/%d/season/%d", show, season), nil, &res)
+	err := c.get(ctx, fmt.Sprintf("/tv/%d/season/%d", show, season), url.Values{"language": {language}}, &res)
 	return res.Episodes, err
 }

@@ -37,6 +37,9 @@ func TestCompletion(t *testing.T) {
 		Identity: &job.Identity{Type: "movie", Title: "Brazil", Year: 1985, Items: map[int]job.Item{1: {Role: job.RoleDrop}, 2: {Role: job.RoleMain}}}})
 	started := add(job.Job{Kind: job.Video, State: job.Ready, Label: "ALIEN", Started: true, Files: file})
 
+	show := add(job.Job{Kind: job.Video, State: job.Done, Files: []job.File{{Title: 0}}, Identity: &job.Identity{Type: "tv", Title: "The Knick", TMDBID: 7, Season: 1,
+		Items: map[int]job.Item{0: {Role: job.RoleEpisode, Episodes: []int{1}}}}})
+
 	complete := func(args ...string) (values []string, text string) {
 		var out bytes.Buffer
 		root := rootCommand()
@@ -56,10 +59,11 @@ func TestCompletion(t *testing.T) {
 		return values, text
 	}
 	for _, c := range []struct{ args, want string }{
-		{"show|", started + " " + versions + " " + langs + " " + ripping + " " + ready + " " + done},
+		{"show|", show + " " + started + " " + versions + " " + langs + " " + ripping + " " + ready + " " + done},
 		{"show|" + done + "|", ""},
 		{"publish|", ready},
-		{"undo|", done},
+		{"undo|", show + " " + done},
+		{"check-episodes|", show},
 		{"extras|", versions + " " + langs + " " + ready + " " + done},
 		{"mitalles|", versions + " " + langs + " " + ready + " " + done},
 		{"retry|", started + " " + versions + " " + langs + " " + ready},

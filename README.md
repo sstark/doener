@@ -138,6 +138,19 @@ Movies and shows, first match wins:
    asked five times with shuffled options, because it sounds sure even when it guesses
 5. you
 
+`doener check-episodes <job>` checks the result, before or after publishing. The local AI reads the
+names in the credits, which are compared with the guest stars, directors and writers that TMDB has
+for each episode. If that doesn't confirm the episode, the dialogue is compared with the summaries
+as well. It needs `[ai]`, takes a minute or more per episode, and only reports:
+
+```
+S02E05  title 0  confirmed     credits (director, 3 guest stars)
+S02E06  title 1  contradicted  looks like S02E07: credits (2 guest stars)
+S02E07  title 2  unclear       no subtitles, no telling names in the credits
+```
+
+"Unclear" doesn't mean that something is wrong, only that there was too little to go by.
+
 Versions are told apart by TheDiscDB, or by the running times of the cuts in
 [Wikidata](https://www.wikidata.org). If two have the same video and one of them has more of
 your `usual` languages, only that one is kept, without asking.

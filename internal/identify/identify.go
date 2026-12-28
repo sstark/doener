@@ -63,11 +63,8 @@ const lines = 120
 // subtitles, otherwise pictures. Both may be empty.
 func (x *Identifier) evidence(ctx context.Context, j *job.Job, name string) (dialogue string, pictures [][]byte) {
 	path := filepath.Join(j.Dir, name)
-	text, sheets, err := media.Subtitles(ctx, path, x.Config.TMDB.Language, j.Dir, lines)
-	if err == nil && len(sheets) > 0 {
-		text, err = x.AI.Read(ctx, sheets)
-	}
-	if err == nil && len(text) > 200 {
+	text, err := x.dialogue(ctx, path, j.Dir)
+	if err == nil && text != "" {
 		return text, nil
 	}
 	if err != nil && !errors.Is(err, media.ErrNoSubtitles) && ctx.Err() == nil {
@@ -78,6 +75,19 @@ func (x *Identifier) evidence(ctx context.Context, j *job.Job, name string) (dia
 		log.Printf("%s: %v", j.ID, err)
 	}
 	return "", pictures
+}
+
+// dialogue returns a sample of the subtitles, or "" if there is too little.
+// Temporary files go to tmp.
+func (x *Identifier) dialogue(ctx context.Context, path, tmp string) (string, error) {
+	text, sheets, err := media.Subtitles(ctx, path, x.Config.TMDB.Language, tmp, lines)
+	if err == nil && len(sheets) > 0 {
+		text, err = x.AI.Read(ctx, sheets)
+	}
+	if err != nil || len(text) <= 200 {
+		return "", err
+	}
+	return text, nil
 }
 
 // choose asks the AI. A broken AI must not stop anything.
