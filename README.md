@@ -360,24 +360,7 @@ makemkvcon and HandBrakeCLI come from the PATH; see the `package` option for nix
 
 ## Development
 
-[OVERVIEW.md](OVERVIEW.md) shows how the code is organized.
-
-`go test ./...` runs everything against a fake makemkvcon and fake web services; it needs
-ffmpeg, flac and HandBrakeCLI. `DOENER_LIVE=1` adds queries to the real services. After
-changing dependencies, update `vendorHash` in `nix/package.nix`.
-
-`make deb rpm` builds the packages and `make test-deb test-rpm` tests them in clean containers of
-Debian, Ubuntu and Fedora: installing, updating, the tests with only the tools that the package
-depends on, and removing. They need Docker, and nfpm from `nix develop`.
-
-`contrib/vm.sh debian` (or `ubuntu`, `fedora`) starts a fresh virtual machine to try the package with real
-discs. It has MakeMKV, the optical drive, a copy of your configuration and an empty library, and
-is thrown away when you leave its shell. The keys from your configuration are only in its memory.
-For the drive, stop doener on your own machine first.
-
-To make a release, raise `version` in `nix/package.nix` (nothing else contains it) and
-commit. `make tag` tags the commit, `make dist` runs the tests and puts static binaries, the
-packages and their checksums into `dist/`. Both only work locally.
+[OVERVIEW.md](OVERVIEW.md) shows how the code is organized, and how to test, package and release it.
 
 ## Credits
 
