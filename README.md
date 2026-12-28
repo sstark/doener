@@ -67,8 +67,8 @@ can read them with.
 
 ### Installing the tools
 
-The tests run on Debian 13, Ubuntu 26.04 and the current Fedora. Older versions may work, but
-nobody checks.
+The tests run on Debian 13, Ubuntu 26.04, and the current Fedora. Older versions may work, but
+that is untested. Development happens on Manjaro with Nix (AUR release is planned).
 
 **Debian and Ubuntu** (on Ubuntu, `universe` has to be enabled):
 
