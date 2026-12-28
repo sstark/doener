@@ -2,29 +2,15 @@ package udf
 
 import (
 	"bytes"
-	"compress/gzip"
 	"encoding/binary"
 	"fmt"
-	"io"
-	"os"
 	"testing"
+
+	"github.com/sstark/doener/internal/udf/udftest"
 )
 
-// The image is from mkisofs -udf. Its blocks contain what they are.
 func TestDVD(t *testing.T) {
-	z, err := os.Open("testdata/dvd.iso.gz")
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer z.Close()
-	r, err := gzip.NewReader(z)
-	if err != nil {
-		t.Fatal(err)
-	}
-	image, err := io.ReadAll(r)
-	if err != nil {
-		t.Fatal(err)
-	}
+	image := udftest.DVD(t)
 	f, err := Open(bytes.NewReader(image))
 	if err != nil {
 		t.Fatal(err)

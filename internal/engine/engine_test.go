@@ -1,11 +1,9 @@
 package engine
 
 import (
-	"compress/gzip"
 	"context"
 	"encoding/json"
 	"fmt"
-	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -25,6 +23,7 @@ import (
 	"github.com/sstark/doener/internal/job"
 	"github.com/sstark/doener/internal/makemkv"
 	"github.com/sstark/doener/internal/musicbrainz"
+	"github.com/sstark/doener/internal/udf/udftest"
 )
 
 // services fakes TMDB, fanart.tv, MusicBrainz and the Cover Art Archive.
@@ -757,19 +756,7 @@ func TestReadErrors(t *testing.T) {
 			f := setup(t)
 			f.disc("DUNE", 40)
 			dev := f.dir + "/sr0"
-			z, err := os.Open("../udf/testdata/dvd.iso.gz")
-			if err != nil {
-				t.Fatal(err)
-			}
-			defer z.Close()
-			r, err := gzip.NewReader(z)
-			if err != nil {
-				t.Fatal(err)
-			}
-			image, err := io.ReadAll(r)
-			if err != nil {
-				t.Fatal(err)
-			}
+			image := udftest.DVD(t)
 			if err := os.WriteFile(dev, image, 0o644); err != nil {
 				t.Fatal(err)
 			}
