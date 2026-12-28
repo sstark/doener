@@ -11,7 +11,7 @@ tool or service.
 
 ```
 ┌──────────────────────────────────────────────────────────────┐
-│ main (CLI)   run, status, answer, undo, check-episodes, ...  │
+│ cli          run, status, answer, undo, check-episodes, ...  │
 └───────┬──────────────────────┬───────────────────────┬───────┘
         │ run, process, undo   │ answer,               │ status, show
         ▼                      │ check-episodes        │
@@ -47,14 +47,16 @@ tool or service.
 
 \* used by `engine`, but not by `identify`
 
-The picture is simplified: not every package in a box uses `job`, and the CLI also calls some
+The picture is simplified: not every package in a box uses `job`, and `cli` also calls some
 of them directly, mostly for `doener doctor`. Dependencies only point downwards.
 
-**The commands** are in the top directory: `commands.go` defines them, and the other files have
-what they do, such as `status.go`, `questions.go`, `jobs.go` and `doctor.go`.
+**The commands** are in `cli`, each in a file with its name: `doener check-episodes` is in
+`check_episodes.go`. To add one, write such a file and call its `add` function in `root.go`.
+`main.go` only starts the CLI.
 
 | Package | Purpose |
 |---|---|
+| `cli` | the commands, their output, and the completion for the shell |
 | `job` | the state of a disc, and the store with one JSON file for each |
 | `engine` | runs the drives and works off the queue: ripping, encoding, artwork, publishing, `undo` |
 | `identify` | finds out what is on a disc, parses the answers of the user, checks episodes |

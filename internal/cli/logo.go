@@ -1,4 +1,4 @@
-package main
+package cli
 
 import (
 	_ "embed"
@@ -6,8 +6,6 @@ import (
 	"regexp"
 	"strings"
 	"unicode/utf8"
-
-	"golang.org/x/sys/unix"
 )
 
 const logo = "" +
@@ -19,15 +17,10 @@ const logo = "" +
 
 // logoPicture is assets/doener.svg as a picture.
 //
-//go:embed assets/doener.png
+//go:embed doener.png
 var logoPicture []byte
 
 var escapes = regexp.MustCompile(`\x1b\[[0-9;]*m`)
-
-func isTerminal(f *os.File) bool {
-	_, err := unix.IoctlGetTermios(int(f.Fd()), unix.TCGETS)
-	return err == nil
-}
 
 // banner returns the logo with text to the right of it, one string per line, in
 // color if the terminal wants it.

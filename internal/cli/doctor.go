@@ -1,4 +1,4 @@
-package main
+package cli
 
 import (
 	"context"
@@ -9,6 +9,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/spf13/cobra"
+
 	"github.com/sstark/doener/internal/config"
 	"github.com/sstark/doener/internal/drive"
 	"github.com/sstark/doener/internal/engine"
@@ -18,6 +20,15 @@ import (
 	"github.com/sstark/doener/internal/llm"
 	"github.com/sstark/doener/internal/termimg"
 )
+
+func (b *builder) addDoctor() {
+	b.add("setup", &cobra.Command{Use: "doctor", Short: "Check the setup", Args: cobra.NoArgs},
+		func(a *app, cmd *cobra.Command, _ []string) error {
+			ctx, stop := interruptible(cmd)
+			defer stop()
+			return a.doctor(ctx)
+		})
+}
 
 func (a *app) doctor(ctx context.Context) error {
 	bad := 0

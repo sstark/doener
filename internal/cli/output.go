@@ -1,20 +1,83 @@
-package main
+package cli
 
 import (
 	"bytes"
 	"cmp"
-	"errors"
 	"fmt"
 	"io"
 	"os"
+	"path/filepath"
 	"slices"
 	"strings"
+	"text/tabwriter"
+	"time"
+
+	"golang.org/x/sys/unix"
 
 	"github.com/sstark/doener/internal/engine"
 	"github.com/sstark/doener/internal/identify"
 	"github.com/sstark/doener/internal/job"
 	"github.com/sstark/doener/internal/termimg"
 )
+
+func isTerminal(f *os.File) bool {
+	_, err := unix.IoctlGetTermios(int(f.Fd()), unix.TCGETS)
+	return err == nil
+}
+
+// note is the most important thing to know about a job.
+func note(j *job.Job, now time.Time) string {
+	switch {
+	case j.Error != "":
+		return j.Error + nextTry(j, now)
+	case j.Question != nil:
+		first, _, _ := strings.Cut(j.Question.Text, "\n")
+		return first
+	case j.Progress == "":
+		if w := j.OpenWarnings(); len(w) > 0 {
+			return "warning: " + w[0]
+		}
+		if j.State == job.Prepared {
+			return j.Identity.Episodes()
+		}
+	}
+	return j.Progress
+}
+
+// nextTry tells when a job with an error is tried again by itself.
+func nextTry(j *job.Job, now time.Time) string {
+	if j.State == job.Failed || !j.RetryAt.After(now) {
+		return ""
+	}
+	return " (next attempt at " + j.RetryAt.Local().Format("15:04") + ")"
+}
+
+func duration(sec float64) string {
+	return (time.Duration(sec) * time.Second).String()
+}
+
+func (a *app) files(j *job.Job) {
+	w := tabwriter.NewWriter(a.out, 0, 0, 2, ' ', 0)
+	for _, f := range j.Files {
+		path := filepath.Join(j.Dir, f.Name)
+		if f.Moved {
+			path = f.Dest
+		}
+		role := ""
+		if j.Identity != nil {
+			item := j.Identity.Items[f.Title]
+			role = item.Role
+			for _, e := range item.Episodes {
+				role += fmt.Sprintf(" %d", e)
+			}
+			if item.Why != "" {
+				role += " (" + item.Why + ")"
+			}
+		}
+		fmt.Fprintf(w, "  title %d\t%s\t%s\t%s\n", f.Title, duration(f.Seconds), role, path)
+	}
+	w.Flush()
+}
 
 func printQuestion(w io.Writer, q *job.Question) {
 	fmt.Fprintln(w, q.Text)
@@ -96,116 +159,6 @@ func choicePictures(j *job.Job) (out []termimg.Picture) {
 		out = append(out, termimg.Picture{Data: b, Caption: caption})
 	}
 	return out
-}
-
-func (a *app) open() ([]*job.Job, error) {
-	jobs, err := a.store.List()
-	var out []*job.Job
-	for _, j := range jobs {
-		if j.State == job.NeedsInput && j.Question != nil {
-			out = append(out, j)
-		}
-	}
-	return out, err
-}
-
-func (a *app) questions() error {
-	jobs, err := a.open()
-	if err != nil {
-		return err
-	}
-	for _, j := range jobs {
-		fmt.Printf("── %s  %s\n", j.ID, j.Name())
-		a.files(j)
-		a.pictures(j)
-		printQuestion(os.Stdout, j.Question)
-		fmt.Println()
-	}
-	fmt.Printf("%d open questions\n", len(jobs))
-	return nil
-}
-
-func (a *app) answer(args []string) error {
-	var jobs []*job.Job
-	if len(args) > 0 {
-		j, err := a.store.Find(args[0])
-		if err != nil {
-			return err
-		}
-		if len(args) > 1 {
-			if _, err := identify.Answer(a.store, a.config.Languages, j.ID, strings.Join(args[1:], " ")); err != nil {
-				return err
-			}
-			a.hint()
-			return nil
-		}
-		if j.State == job.Ready {
-			if j, err = a.store.Update(j.ID, func(j *job.Job) error {
-				if err := identify.Reopen(j, a.config.Languages); err != nil {
-					return err
-				}
-				j.Logf("asked again")
-				return nil
-			}); err != nil {
-				return err
-			}
-			fmt.Println("Your earlier answer is withdrawn. The job waits until you answer again.")
-		}
-		jobs = append(jobs, j)
-	} else {
-		var err error
-		if jobs, err = a.open(); err != nil {
-			return err
-		}
-	}
-	if len(jobs) == 0 {
-		fmt.Println("No open questions.")
-		return nil
-	}
-	answered := false
-	for _, j := range jobs {
-		if j.State != job.NeedsInput && j.State != job.Parked {
-			return fmt.Errorf("job %s has no open question (it is %s)", j.ID, j.State)
-		}
-		fmt.Printf("\n── %s  %s  (label %s)\n", j.ID, j.Name(), j.Label)
-		a.files(j)
-		a.pictures(j)
-		if j.Question != nil {
-			printQuestion(os.Stdout, j.Question)
-		}
-		for {
-			fmt.Print("answer (? = help, empty = later): ")
-			line, err := a.in.ReadString('\n')
-			if line = strings.TrimSpace(line); line == "" {
-				if errors.Is(err, io.EOF) {
-					fmt.Println()
-					return nil
-				}
-				break
-			}
-			if line == "?" {
-				fmt.Print("  1, 2, ...                 one of the choices\n", identify.Help(identify.QuestionKind(j)))
-				continue
-			}
-			next, err := identify.Answer(a.store, a.config.Languages, j.ID, line)
-			if err != nil {
-				fmt.Println(err)
-				continue
-			}
-			answered = true
-			if next.State == job.NeedsInput { // one more thing
-				j = next
-				a.pictures(j)
-				printQuestion(os.Stdout, j.Question)
-				continue
-			}
-			break
-		}
-	}
-	if answered {
-		a.hint()
-	}
-	return nil
 }
 
 // hint tells how the answer takes effect.

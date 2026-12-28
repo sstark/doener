@@ -1,6 +1,6 @@
 // Package golden compares the output of tests with files. After an intended change,
 //
-//	go test . ./internal/pulse -update
+//	go test ./internal/cli ./internal/pulse -update
 //
 // writes the files anew (only packages that use this one know the flag). Look at the differences before you commit them.
 package golden

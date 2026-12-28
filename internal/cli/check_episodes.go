@@ -1,4 +1,4 @@
-package main
+package cli
 
 import (
 	"context"
@@ -12,6 +12,11 @@ import (
 	"github.com/sstark/doener/internal/identify"
 	"github.com/sstark/doener/internal/job"
 )
+
+func (b *builder) addCheckEpisodes() {
+	b.forJob("check-episodes", "Compare the episodes of a job with their dialogue and credits",
+		func(j *job.Job) bool { return identify.Checkable(j) == nil }, (*app).checkEpisodes)
+}
 
 // checkEpisodes only reports, also if something is wrong.
 func (a *app) checkEpisodes(j *job.Job) error {
