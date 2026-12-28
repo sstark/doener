@@ -2,4 +2,6 @@
 S01E01     title 0  confirmed     dialogue, credits (3 guest stars)
 S01E02     title 1  contradicted  looks like S01E03: credits (director, 2 guest stars)
 S01E03E04  title 3  unclear       no subtitles, no telling names in the credits
+S01E05     title 4  missing       could not be ripped
+S01E??     title 5  missing       could not be ripped, nobody knows which episode it is
 Nothing was changed. To correct it: doener undo 261228-0103

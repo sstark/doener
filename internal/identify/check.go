@@ -26,12 +26,13 @@ const (
 	Confirmed    CheckResult = "confirmed"
 	Contradicted CheckResult = "contradicted"
 	Unclear      CheckResult = "unclear"
+	Lost         CheckResult = "missing" // could not be ripped
 )
 
 // Check is the result for one title.
 type Check struct {
 	Title    int
-	Episodes []int // as filed
+	Episodes []int // as filed, none if unknown
 	Result   CheckResult
 	Looks    int      // the episode it seems to be, if contradicted
 	Why      []string // what speaks for the result, or why there is none
@@ -176,7 +177,29 @@ func (x *Identifier) CheckEpisodes(ctx context.Context, j *job.Job, progress fun
 		}
 		seen = append(seen, c)
 	}
-	return judge(seen, people), nil
+	return withLost(j, judge(seen, people)), nil
+}
+
+// withLost adds the episodes that could not be ripped, in their place.
+func withLost(j *job.Job, checks []Check) []Check {
+	for _, f := range j.Lost() {
+		c := Check{Title: f.Title, Result: Lost, Why: []string{"could not be ripped"}}
+		if nums, ok := j.Identity.Absent[f.Title]; !ok {
+			c.Why = append(c.Why, "nobody knows which episode it is")
+		} else if len(nums) == 0 || nums[0] == job.LeaveOut {
+			continue // no episode
+		} else {
+			c.Episodes = nums
+		}
+		checks = append(checks, c)
+	}
+	slices.SortStableFunc(checks, func(a, b Check) int {
+		if len(a.Episodes) == 0 || len(b.Episodes) == 0 { // unknown ones last
+			return cmp.Compare(len(b.Episodes), len(a.Episodes))
+		}
+		return slices.Compare(a.Episodes, b.Episodes)
+	})
+	return checks
 }
 
 // whereabouts returns the current path of a file, also if a move was interrupted.

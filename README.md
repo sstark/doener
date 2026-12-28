@@ -147,6 +147,7 @@ as well. It needs `[ai]`, takes a minute or more per episode, and only reports:
 S02E05  title 0  confirmed     credits (director, 3 guest stars)
 S02E06  title 1  contradicted  looks like S02E07: credits (2 guest stars)
 S02E07  title 2  unclear       no subtitles, no telling names in the credits
+S02E08  title 3  missing       could not be ripped
 ```
 
 "Unclear" doesn't mean that something is wrong, only that there was too little to go by.

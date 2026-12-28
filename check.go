@@ -42,6 +42,9 @@ func (a *app) printChecks(j *job.Job, checks []identify.Check) {
 	fmt.Fprintf(a.out, "%s  %s\n", j.ID, j.Name())
 	number := func(nums ...int) string {
 		s := fmt.Sprintf("S%02d", j.Identity.Season)
+		if len(nums) == 0 {
+			s += "E??"
+		}
 		for _, n := range nums {
 			s += fmt.Sprintf("E%02d", n)
 		}

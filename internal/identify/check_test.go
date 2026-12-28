@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/sstark/doener/internal/job"
 	"github.com/sstark/doener/internal/tmdb"
 )
 
@@ -99,5 +100,19 @@ func TestFindNames(t *testing.T) {
 		if got := strings.Join(c.find(text), "|"); got != want {
 			t.Errorf("%q: want %q, got %q", text, want, got)
 		}
+	}
+}
+
+func TestWithLost(t *testing.T) {
+	j := &job.Job{Identity: &job.Identity{Type: "tv", Absent: map[int][]int{1: {2}, 3: {}}}}
+	for _, title := range []int{4, 3, 1} { // unknown, an extra, an episode
+		j.Warnings = append(j.Warnings, job.MissingWarning(title, 3000))
+	}
+	var got []string
+	for _, c := range withLost(j, []Check{{Title: 0, Episodes: []int{1}, Result: Confirmed}, {Title: 2, Episodes: []int{3}, Result: Unclear}}) {
+		got = append(got, fmt.Sprint(c.Title, c.Episodes, c.Result))
+	}
+	if s := strings.Join(got, ", "); s != "0 [1]confirmed, 1 [2]missing, 2 [3]unclear, 4 []missing" {
+		t.Error(s)
 	}
 }

@@ -81,6 +81,8 @@ func TestOutput(t *testing.T) {
 		{Title: 0, Episodes: []int{1}, Result: identify.Confirmed, Why: []string{"dialogue", "credits (3 guest stars)"}},
 		{Title: 1, Episodes: []int{2}, Result: identify.Contradicted, Looks: 3, Why: []string{"credits (director, 2 guest stars)"}},
 		{Title: 3, Episodes: []int{3, 4}, Result: identify.Unclear, Why: []string{"no subtitles", "no telling names in the credits"}},
+		{Title: 4, Episodes: []int{5}, Result: identify.Lost, Why: []string{"could not be ripped"}},
+		{Title: 5, Result: identify.Lost, Why: []string{"could not be ripped", "nobody knows which episode it is"}},
 	})
 	golden.Check(t, "testdata/output/check-episodes.txt", out.String())
 }
