@@ -58,6 +58,8 @@ contents:
       mode: 0755
   - src: README.md
     dst: /usr/share/doc/doener/README.md
+  - src: OVERVIEW.md
+    dst: /usr/share/doc/doener/OVERVIEW.md
   - src: internal/config/example.toml
     dst: /usr/share/doc/doener/example.toml
   - src: LICENSE

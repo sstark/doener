@@ -109,14 +109,9 @@ while a disc is being ripped or encoded.
 
 ## Stages
 
-| State | What happens | Where |
-|---|---|---|
-| ripping | MakeMKV (all titles) or cdparanoia, then the tray opens | staging |
-| ripped | being identified | staging |
-| needs-input | a question is open; the drive goes on with other discs | staging |
-| ready | encoding with HandBrake, tagging, artwork | staging |
-| prepared | finished; waits for `doener publish` if `auto_publish = false` | staging |
-| done | moved to the library | library |
+A disc is ripped, identified, encoded and tagged in the staging area, and then published, which
+means moved to the library. `doener status` shows how far each one is;
+[OVERVIEW.md](OVERVIEW.md#job-states) lists all states.
 
 **The library is only touched by the last step.** It never changes or replaces
 existing files. If you already have a movie, episode or album, doener asks. Artwork
@@ -364,6 +359,8 @@ makemkvcon and HandBrakeCLI come from the PATH; see the `package` option for nix
   doener can't split it. This is rare.
 
 ## Development
+
+[OVERVIEW.md](OVERVIEW.md) shows how the code is organized.
 
 `go test ./...` runs everything against a fake makemkvcon and fake web services; it needs
 ffmpeg, flac and HandBrakeCLI. `DOENER_LIVE=1` adds queries to the real services. After

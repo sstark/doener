@@ -70,7 +70,7 @@ dist: check-tag test
 		dir=doener-$(VERSION)-linux-$$arch; \
 		mkdir -p dist/$$dir; \
 		CGO_ENABLED=0 GOOS=linux GOARCH=$$arch go build -trimpath -ldflags '-s -w $(LDFLAGS)' -o dist/$$dir/doener .; \
-		cp README.md LICENSE internal/config/example.toml contrib/install-makemkv.sh dist/$$dir/; \
+		cp README.md OVERVIEW.md LICENSE internal/config/example.toml contrib/install-makemkv.sh dist/$$dir/; \
 		tar -C dist --sort=name --owner=0 --group=0 --numeric-owner --mtime="@$$(git log -1 --format=%ct)" -czf dist/$$dir.tar.gz $$dir; \
 		rm -r dist/$$dir; \
 	done

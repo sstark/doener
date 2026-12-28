@@ -1,0 +1,110 @@
+# Overview
+
+How doener is put together, for those who want to read or change the code. How to use it is
+in the [README](README.md).
+
+Three packages matter most: `job` holds the state of every disc, `engine` moves it from state
+to state, and `identify` finds out what is on it. Nearly everything else is a small client for one
+tool or service.
+
+## Packages
+
+```
+┌──────────────────────────────────────────────────────────────┐
+│ main (CLI)   run, status, answer, undo, check-episodes, ...  │
+└───────┬──────────────────────┬───────────────────────┬───────┘
+        │ run, process, undo   │ answer,               │ status, show
+        ▼                      │ check-episodes        │
+┌──────────────────────┐       │                       │
+│ engine               │       │                       │
+│ drives, queue,       │       │                       │
+│ encoding, publishing │       │                       │
+└─┬─────────┬────────┬─┘       │                       │
+  │         │        │         │                       │
+  │         │        ▼         ▼                       │
+  │         │    ┌──────────────────────┐              │
+  │         │    │ identify             │              │
+  │         │    │ what is on the disc? │              │
+  │         │    │ identity or question │              │
+  │         │    └─┬──────────────────┬─┘              │
+  ▼         ▼      ▼                  ▼                │
+┌─────────┐ ┌───────────────┐ ┌───────────────┐        │
+│ DISCS   │ │ FILES         │ │ SERVICES      │        │
+│ drive   │ │ media         │ │ tmdb  discdb  │        │
+│ makemkv │ │ library *     │ │ musicbrainz   │        │
+│ cdda    │ │               │ │ gnudb         │        │
+│ udf     │ │               │ │ acoustid      │        │
+│ pulse   │ │               │ │ wikidata      │        │
+│ spot    │ │               │ │ llm           │        │
+│ kernlog │ │               │ │ fanart *      │        │
+│         │ │               │ │ jellyfin *    │        │
+└────┬────┘ └───────┬───────┘ └───────┬───────┘        │
+     ▼              ▼                 ▼                ▼
+┌──────────────────────────────────────────────────────────────┐
+│ job   state of every disc, one JSON file each                │
+└──────────────────────────────────────────────────────────────┘
+```
+
+\* used by `engine`, but not by `identify`
+
+The picture is simplified: not every package in a box uses `job`, and the CLI also calls some
+of them directly, mostly for `doener doctor`. Dependencies only point downwards.
+
+**The commands** are in the top directory: `commands.go` defines them, and the other files have
+what they do, such as `status.go`, `questions.go`, `jobs.go` and `doctor.go`.
+
+| Package | Purpose |
+|---|---|
+| `job` | the state of a disc, and the store with one JSON file for each |
+| `engine` | runs the drives and works off the queue: ripping, encoding, artwork, publishing, `undo` |
+| `identify` | finds out what is on a disc, parses the answers of the user, checks episodes |
+| `config` | the configuration file and its defaults |
+| **Discs** | |
+| `drive` | state of the drive, eject, CD-Text |
+| `makemkv` | runs `makemkvcon`, selects titles, interprets its errors |
+| `cdda` | table of contents and ripping of audio CDs |
+| `udf` | the file system of DVDs and Blu-rays, to find where a read error is |
+| `pulse` | tells how a rip is going, e.g. that it is stuck |
+| `spot` | tells where on the disc to look for dirt |
+| `kernlog` | read errors in the kernel log |
+| **Files** | |
+| `media` | ffmpeg, HandBrake and flac: tracks, subtitles, pictures, encoding |
+| `library` | names of the files, and moving them to the library |
+| **Services** | |
+| `tmdb`, `discdb`, `wikidata` | movies and shows, titles of discs, lengths of cuts |
+| `musicbrainz`, `gnudb`, `acoustid` | audio CDs |
+| `llm` | local AI (Ollama) |
+| `fanart`, `jellyfin` | artwork; having Jellyfin scan its libraries |
+| **Helpers** | |
+| `httpx` | HTTP with retries, for most of the services |
+| `termimg` | pictures in the terminal |
+| `version` | the version number |
+| `golden`, `udf/udftest` | only for tests |
+
+## Job states
+
+| State | What happens | Where |
+|---|---|---|
+| ripping | MakeMKV (all titles) or cdparanoia, then the tray opens | staging |
+| ripped | being identified | staging |
+| needs-input | a question is open; the drive goes on with other discs | staging |
+| ready | encoding with HandBrake, tagging, artwork | staging |
+| prepared | finished; waits for `doener publish` if `auto_publish = false` | staging |
+| done | moved to the library | library |
+| parked | you chose to leave it alone | staging |
+| failed | the rip was interrupted or got nothing, so insert the disc again; or the encoding failed three times, see `doener retry` | staging, if there are files |
+
+All commands and the running doener read and change the same files in
+`~/.local/state/doener/jobs`, so `status` and `answer` work while `run` is running. Changes only
+go through `Store.Update`, which locks. After an answer, the identification runs again and takes the
+answer as given; it never waits for the user.
+
+`engine/process.go` has the table of what is done in which state. Some of it runs side by side, so
+that questions and CDs don't have to wait for an encoding.
+
+## Where to start reading
+
+- **Ripping:** `ripVideo` in `engine/rip.go`, which explains its steps, and `engine/ripcd.go`
+- **Identification:** `Identify` in `identify/identify.go`, then `video.go`, `show.go` or `music.go`
+- **Episode numbers:** `planEpisodes` and `firstEpisode` in `identify/episodes.go`
+- **Publishing:** `publish` in `engine/process.go`, and `engine/conflicts.go` for files that are there already
