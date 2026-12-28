@@ -136,6 +136,25 @@ material points to any of them.`)
 	return Verdict{best, float64(count[best]) / votes, reasons[best]}, nil
 }
 
+// withoutLoops cleans up what a model has read. On an almost empty picture it
+// may repeat a line until it is stopped. Lines that come several times in a row
+// are then not in the picture at all.
+func withoutLoops(s string) string {
+	var out strings.Builder
+	lines := strings.Split(strings.TrimSpace(s), "\n")
+	for i := 0; i < len(lines); {
+		n := i + 1
+		for n < len(lines) && strings.TrimSpace(lines[n]) == strings.TrimSpace(lines[i]) {
+			n++
+		}
+		if l := strings.TrimSpace(lines[i]); l != "" && n-i < 4 {
+			out.WriteString(strings.Repeat(l+"\n", n-i))
+		}
+		i = n
+	}
+	return out.String()
+}
+
 // Read transcribes pictures of text.
 func (c *Client) Read(ctx context.Context, images [][]byte) (string, error) {
 	var b strings.Builder
@@ -145,7 +164,7 @@ func (c *Client) Read(ctx context.Context, images [][]byte) (string, error) {
 			[][]byte{img}, nil, &s); err != nil {
 			return "", err
 		}
-		b.WriteString(strings.TrimSpace(s) + "\n")
+		b.WriteString(withoutLoops(s))
 	}
 	return b.String(), nil
 }
