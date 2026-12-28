@@ -443,25 +443,38 @@ func (x *Identifier) show(ctx context.Context, j *job.Job, l Label, work tmdb.Wo
 		}
 	}
 	id.InSeason = len(eps)
-	if j.Decision.Episodes != nil {
-		id.Items = episodeItems(j.Files, j.Decision.Episodes, eps)
-		id.Source = "your answer"
-		return id, nil, nil
+	// Titles that could not be ripped take part, or all after them would be wrong.
+	all := slices.Concat(j.Files, j.Lost())
+	var doubts []string
+	if d := j.Decision.Episodes; d != nil {
+		if doubts = unanswered(all, eps, d); len(doubts) == 0 {
+			id.Items, id.Absent = episodeItems(j.Files, d, eps), absent(j, d)
+			id.Source = "your answer"
+			return id, nil, nil
+		}
 	}
 
-	first, known := x.firstEpisode(id, l.Disc, len(j.Files))
-	plan := planEpisodes(j.Files, eps, first)
+	start := x.firstEpisode(id, j, planEpisodes(all, eps, 1).first(all), len(all))
+	first, known := start.episode, start.known
+	plan := planEpisodes(all, eps, first)
 	order := plan.mapping
 	if len(plan.episodes) == 0 {
 		return nil, ask(job.AskEpisodes, fmt.Sprintf("None of the titles looks like an episode of %s, season %d.", work.Title, id.Season),
 			job.Choice{Label: "They are all extras", Decision: job.Decision{Episodes: order}}), nil
 	}
+	if known {
+		doubts = slices.Concat(doubts, start.doubts, runtimeDoubts(all, eps, plan), start.alone(all, eps, plan), x.taken(id, j, plan))
+	}
+	if j.Partial && j.Decision.Episodes == nil {
+		doubts = append(doubts, "these are only the titles that an earlier attempt could not read, so their place among the episodes is unknown")
+	}
+	doubts = append(plan.doubts, doubts...)
 	accept := func(m map[int][]int, source string) (*job.Identity, *job.Question, error) {
-		id.Items, id.Source = episodeItems(j.Files, m, eps), source
+		id.Items, id.Absent, id.Source = episodeItems(j.Files, m, eps), absent(j, m), source
 		return id, nil, nil
 	}
 	// Other editions of the same episodes, recognized by their exact length.
-	if m := x.knownEpisodes(ctx, j, work.ID, id.Season); len(m) > 0 {
+	if m := x.knownEpisodes(ctx, all, work.ID, id.Season); len(m) > 0 {
 		merged := maps.Clone(order)
 		unique := true
 		seen := map[int]bool{}
@@ -481,24 +494,30 @@ func (x *Identifier) show(ctx context.Context, j *job.Job, l Label, work tmdb.Wo
 		}
 	}
 	// The order on the disc, unless the running times contradict.
-	start, sure := matchRuntimes(j.Files, eps, plan.episodes)
-	if plan.clean && x.Config.Identify.TrustDiscOrder {
+	fitting, sure := matchRuntimes(all, eps, plan.episodes)
+	if known && sure && fitting != first {
+		doubts = append(doubts, fmt.Sprintf("by the running times, they would start with episode %d instead of %d", fitting, first))
+	}
+	if len(doubts) == 0 && x.Config.Identify.TrustDiscOrder {
 		switch {
-		case known && (!sure || start == first):
+		case known:
 			return accept(order, "disc order")
-		case !known && sure:
-			return accept(planEpisodes(j.Files, eps, start).mapping, "running times")
+		case sure:
+			found := planEpisodes(all, eps, fitting)
+			if doubts = slices.Concat(found.doubts, x.taken(id, j, found)); len(doubts) == 0 {
+				return accept(found.mapping, "running times")
+			}
 		}
 	}
 
-	var notes []string
+	var ai []string
 	var aiMap map[int][]int
-	if x.AI != nil && len(eps) > 0 && plan.clean {
+	if x.AI != nil && len(eps) > 0 && len(doubts) == 0 {
 		v := x.watch(ctx, j, work, id.Season, eps, plan.episodes)
 		if ctx.Err() != nil {
 			return nil, nil, ctx.Err()
 		}
-		notes = v.notes
+		ai = v.notes
 		if v.unique && v.confident == len(plan.episodes) {
 			return accept(v.merge(order), "AI recognized every episode")
 		}
@@ -510,8 +529,11 @@ func (x *Identifier) show(ctx context.Context, j *job.Job, l Label, work tmdb.Wo
 		}
 	}
 	text := fmt.Sprintf("Which episodes of %s, season %d are these?", work.Title, id.Season)
-	if len(notes) > 0 {
-		text += "\nAI: " + strings.Join(notes, "\nAI: ")
+	for _, d := range doubts {
+		text += "\nNot clear: " + d
+	}
+	for _, n := range ai {
+		text += "\nAI: " + n
 	}
 	choices := []job.Choice{{Label: "In disc order: " + describe(order, eps), Decision: job.Decision{Episodes: order}}}
 	if aiMap != nil {
@@ -520,53 +542,18 @@ func (x *Identifier) show(ctx context.Context, j *job.Job, l Label, work tmdb.Wo
 	return nil, ask(job.AskEpisodes, text, choices...), nil
 }
 
-// firstEpisode works out where the disc starts. known is false for a guess.
-func (x *Identifier) firstEpisode(id *job.Identity, disc, titles int) (first int, known bool) {
-	if disc == 1 {
-		return 1, true
-	}
-	previous, highest := 0, 0
-	jobs, err := x.Store.List()
-	if err != nil {
-		log.Printf("job list: %v", err)
-	}
-	for _, o := range jobs {
-		i := o.Identity
-		if i == nil || i.Type != "tv" || i.Season != id.Season || i.TMDBID != id.TMDBID || i.Title != id.Title {
-			continue
-		}
-		for _, item := range i.Items {
-			for _, e := range item.Episodes {
-				highest = max(highest, e)
-				if disc > 0 && i.Disc == disc-1 {
-					previous = max(previous, e)
-				}
-			}
-		}
-	}
-	switch {
-	case previous > 0:
-		return previous + 1, true
-	case highest > 0 && disc == 0:
-		return highest + 1, false
-	case disc > 1:
-		return (disc-1)*titles + 1, false
-	}
-	return 1, false
-}
-
 // knownEpisodes maps titles to episodes with the help of TheDiscDB.
-func (x *Identifier) knownEpisodes(ctx context.Context, j *job.Job, tmdbID, season int) map[int][]int {
+func (x *Identifier) knownEpisodes(ctx context.Context, files []job.File, tmdbID, season int) map[int][]int {
 	if x.Discs == nil || tmdbID == 0 {
 		return nil
 	}
-	found, err := x.Discs.Episodes(ctx, tmdbID, season, discTitles(j.Files))
+	found, err := x.Discs.Episodes(ctx, tmdbID, season, discTitles(files))
 	if err != nil {
-		log.Printf("%s: %v", j.ID, err)
+		log.Printf("season %d: %v", season, err)
 	}
 	out := map[int][]int{}
 	for i, m := range found {
-		out[j.Files[i].Title] = m.Episodes
+		out[files[i].Title] = m.Episodes
 	}
 	return out
 }
@@ -601,57 +588,6 @@ func matchRuntimes(files []job.File, eps []tmdb.Episode, titles []int) (start in
 		margin = 6
 	}
 	return start, best <= 1.5 && second-best >= margin
-}
-
-type episodePlan struct {
-	mapping  map[int][]int // complete proposal, by title
-	episodes []int         // titles that are single episodes
-	clean    bool          // nothing odd like double episodes or too many titles
-}
-
-// planEpisodes numbers the titles in disc order.
-func planEpisodes(files []job.File, eps []tmdb.Episode, first int) episodePlan {
-	files = slices.Clone(files)
-	slices.SortFunc(files, func(a, b job.File) int { return cmp.Compare(a.Title, b.Title) })
-	typical := typicalSeconds(files, eps)
-	p := episodePlan{mapping: map[int][]int{}, clean: true}
-	fits := func(f job.File, n float64) bool { return f.Seconds > 0.65*n*typical && f.Seconds < 1.4*n*typical }
-	sum := 0.0
-	for _, f := range files {
-		if fits(f, 1) {
-			sum += f.Seconds
-		}
-	}
-	last := math.MaxInt
-	if len(eps) > 0 {
-		last = eps[len(eps)-1].Number
-	}
-	next := first
-	for _, f := range files {
-		switch {
-		case fits(f, 1):
-			if next > last {
-				p.mapping[f.Title], p.clean = []int{}, false
-				continue
-			}
-			p.mapping[f.Title] = []int{next}
-			p.episodes = append(p.episodes, f.Title)
-			next++
-		case sum > 0 && math.Abs(f.Seconds-sum) < 0.03*sum:
-			p.mapping[f.Title] = []int{job.LeaveOut} // "play all"
-			if fits(f, 2) {
-				p.clean = false // or a double episode next to two single ones?
-			}
-		case fits(f, 2) && next+1 <= last:
-			p.mapping[f.Title] = []int{next, next + 1}
-			p.episodes = append(p.episodes, f.Title)
-			p.clean = false
-			next += 2
-		default:
-			p.mapping[f.Title] = []int{}
-		}
-	}
-	return p
 }
 
 // typicalSeconds is the usual episode length: from TMDB, or else the length
@@ -722,6 +658,10 @@ func (x *Identifier) watch(ctx context.Context, j *job.Job, work tmdb.Work, seas
 	seen := map[int]bool{}
 	for _, t := range titles {
 		i := slices.IndexFunc(j.Files, func(f job.File) bool { return f.Title == t })
+		if i < 0 {
+			w.notes = append(w.notes, fmt.Sprintf("title %d is missing", t))
+			continue
+		}
 		dialogue, pictures := x.evidence(ctx, j, j.Files[i].Name)
 		if dialogue == "" {
 			// Pictures alone are not enough to tell episodes apart.

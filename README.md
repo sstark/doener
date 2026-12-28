@@ -129,7 +129,8 @@ Movies and shows, first match wins:
 1. [TheDiscDB](https://thediscdb.com) knows the exact disc, by the size of its titles
 2. [TMDB](https://www.themoviedb.org), by label and running time
 3. for episodes: episode lengths in TheDiscDB, then the order on the disc if the first
-   episode is known and the running times don't contradict, then running times alone
+   episode is known and nothing contradicts (playlists, languages, running times, other
+   discs), then running times alone
 4. if enabled, a local AI (Ollama) reads the subtitles and compares them with the summaries. It is
    asked five times with shuffled options, because it sounds sure even when it guesses
 5. you

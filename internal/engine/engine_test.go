@@ -1027,6 +1027,13 @@ func TestMissingTitles(t *testing.T) {
 				if last.ID == j.ID || last.Identity == nil || last.Identity.TMDBID != 7 || last.Identity.Season != 1 {
 					t.Errorf("%+v", last)
 				}
+				// The missing one keeps its place, and so do the others.
+				if !slices.Equal(last.Identity.Items[1].Episodes, []int{2}) || !slices.Equal(old.Identity.Items[2].Episodes, []int{3}) {
+					t.Errorf("%+v %+v", last.Identity.Items, old.Identity.Items)
+				}
+				f.exists("shows/The Knick/Season 01/The Knick S01E01 - Method and Madness.mkv",
+					"shows/The Knick/Season 01/The Knick S01E02 - Mr. Paris Shoes.mkv",
+					"shows/The Knick/Season 01/The Knick S01E03 - The Busy Flea.mkv")
 				return
 			}
 			f.want(old, job.Prepared)

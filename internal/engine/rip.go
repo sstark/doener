@@ -163,6 +163,7 @@ func (e *Engine) ripVideo(ctx context.Context, dev string) error {
 	case earlier == nil:
 	case earlier.Refetch:
 		j.Extras = earlier.Extras
+		j.Partial = true
 		j.Decision = missingDecision(earlier)
 		j.Logf("these were missing in job %s", earlier.ID)
 	default:
@@ -209,6 +210,17 @@ func (e *Engine) ripVideo(ctx context.Context, dev string) error {
 	if errors.Is(err, makemkv.ErrLicense) {
 		e.abandon(j, err.Error())
 		return err
+	}
+	if gone := notRipped(wanted, files); len(gone) > 0 {
+		e.update(j.ID, func(j *job.Job) { j.Gone = gone })
+		if earlier != nil && earlier.Refetch {
+			e.update(earlier.ID, func(old *job.Job) {
+				old.Gone = slices.DeleteFunc(old.Gone, func(f job.File) bool {
+					return slices.ContainsFunc(gone, func(g job.File) bool { return g.Title == f.Title })
+				})
+				old.Gone = append(old.Gone, gone...)
+			})
+		}
 	}
 	damage := makemkv.Damage(slices.Concat(earlierProblems, problems))
 	where := ""
@@ -391,8 +403,27 @@ func missingDecision(earlier *job.Job) job.Decision {
 	}
 	if id.Type == "tv" {
 		d.Season = &id.Season
+		// Alone, their place among the episodes can't be seen any more.
+		if missing := earlier.Missing(); !slices.ContainsFunc(missing, func(t int) bool { _, ok := id.Absent[t]; return !ok }) {
+			d.Episodes = maps.Clone(id.Absent)
+		}
 	}
 	return d
+}
+
+// notRipped describes the titles that there are no files of.
+func notRipped(wanted []makemkv.Title, files []job.File) (gone []job.File) {
+	for _, t := range wanted {
+		if slices.ContainsFunc(files, func(f job.File) bool { return f.Title == t.ID }) {
+			continue
+		}
+		f := job.File{Title: t.ID, Seconds: t.Seconds, DiscSeconds: t.Seconds, DiscBytes: t.Bytes, Chapters: t.Chapters, Source: t.Source, Segments: t.Segments}
+		for _, l := range t.Audio {
+			f.Audio = append(f.Audio, job.Audio{Language: media.Language(l)})
+		}
+		gone = append(gone, f)
+	}
+	return gone
 }
 
 // extrasDecision says what the extras are that an earlier job left out.

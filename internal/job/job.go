@@ -51,6 +51,10 @@ type Job struct {
 	// disc that aren't here for that reason.
 	Extras  bool  `json:"extras,omitempty"`
 	LeftOut []int `json:"left_out,omitempty"`
+	// Gone describes titles that could not be ripped. See Lost.
+	Gone []File `json:"gone,omitempty"`
+	// Partial is set if this is only what an earlier job was missing.
+	Partial bool `json:"partial,omitempty"`
 	// Refetch means that the missing titles should be ripped when the disc is back.
 	Refetch bool `json:"refetch,omitempty"`
 
@@ -212,6 +216,7 @@ type Identity struct {
 	Disc     int            `json:"disc,omitempty"`
 	InSeason int            `json:"episodes_in_season,omitempty"` // how many there are, 0 = unknown
 	Items    map[int]Item   `json:"items"`                        // by File.Title
+	Absent   map[int][]int  `json:"absent,omitempty"`             // episodes of the titles that are missing
 	Album    *AlbumIdentity `json:"album,omitempty"`
 	Source   string         `json:"source"` // how we know
 
@@ -353,6 +358,27 @@ func (i *Identity) Episodes() string {
 var titleWarning = regexp.MustCompile(`^title (\d+)\b`)
 
 var missingWarning = regexp.MustCompile(`^title (\d+) \(\d+ minutes\) is missing$`)
+
+// Lost describes the titles that are still missing. They keep their place among
+// the episodes. Jobs of older versions only know the length.
+func (j *Job) Lost() (files []File) {
+	for _, t := range j.Missing() {
+		if i := slices.IndexFunc(j.Gone, func(f File) bool { return f.Title == t }); i >= 0 {
+			files = append(files, j.Gone[i])
+			continue
+		}
+		f := File{Title: t}
+		for _, w := range j.Warnings {
+			var title int
+			var minutes float64
+			if n, _ := fmt.Sscanf(w, "title %d (%f minutes) is missing", &title, &minutes); n == 2 && title == t {
+				f.Seconds, f.DiscSeconds = minutes*60, minutes*60
+			}
+		}
+		files = append(files, f)
+	}
+	return files
+}
 
 // MissingWarning is the warning about a title that could not be ripped.
 func MissingWarning(title int, seconds float64) string {

@@ -148,8 +148,9 @@ min_confidence = 0.8
 
 [identify]
 # Accept episodes in disc order if the first one is known (disc 1, or the disc
-# before was archived) and the running times don't contradict. Otherwise the AI
-# has a look, and then you are asked.
+# before was archived) and nothing speaks against it: the playlists of a Blu-ray,
+# the languages, the running times and the other discs. Otherwise you are asked.
+# false = always ask, unless TheDiscDB or the AI recognizes the episodes.
 trust_disc_order = true
 # TheDiscDB knows the titles of many discs. No key needed. Empty = don't use it.
 thediscdb_url = "https://thediscdb.com/graphql"

@@ -174,7 +174,7 @@ func parseEpisodes(j *job.Job, text string) (map[int][]int, error) {
 	}
 	out := map[int][]int{}
 	var titles []int // that are episodes
-	for _, f := range j.Files {
+	for _, f := range slices.Concat(j.Files, j.Lost()) {
 		out[f.Title] = slices.Clone(proposal[f.Title])
 		if p := proposal[f.Title]; len(p) > 0 && p[0] != job.LeaveOut {
 			titles = append(titles, f.Title)

@@ -57,20 +57,20 @@ func TestPlanEpisodes(t *testing.T) {
 	// play all, three episodes, an extra
 	p := planEpisodes(files(150, 50, 49, 51, 8), seasonOf(10, 50), 4)
 	want := map[int][]int{0: {job.LeaveOut}, 1: {4}, 2: {5}, 3: {6}, 4: {}}
-	if !reflect.DeepEqual(p.mapping, want) || !p.clean {
+	if !reflect.DeepEqual(p.mapping, want) || len(p.doubts) > 0 {
 		t.Error(p)
 	}
 	// double episode
 	p = planEpisodes(files(88, 44, 43, 44), seasonOf(10, 44), 1)
-	if want := map[int][]int{0: {1, 2}, 1: {3}, 2: {4}, 3: {5}}; !reflect.DeepEqual(p.mapping, want) || p.clean {
+	if want := map[int][]int{0: {1, 2}, 1: {3}, 2: {4}, 3: {5}}; !reflect.DeepEqual(p.mapping, want) || len(p.doubts) == 0 {
 		t.Error(p)
 	}
 	// double episode or "play all"?
-	if p = planEpisodes(files(88, 44, 43), seasonOf(10, 44), 1); p.clean {
+	if p = planEpisodes(files(88, 44, 43), seasonOf(10, 44), 1); len(p.doubts) == 0 {
 		t.Error(p)
 	}
 	// more titles than episodes
-	if p = planEpisodes(files(50, 50, 50), seasonOf(2, 50), 1); p.clean {
+	if p = planEpisodes(files(50, 50, 50), seasonOf(2, 50), 1); len(p.doubts) == 0 {
 		t.Error(p)
 	}
 }
