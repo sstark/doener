@@ -130,7 +130,8 @@ def tool(name):
 class Stage:
     """The terminal, and everything the person in front of it does."""
 
-    def __init__(self, home, font, size):
+    def __init__(self, home, font, size, window=WINDOW, play="video"):
+        self.window, self.play = window, play
         self.home, self.dir, self.socket = home, home / ".stage", str(home / ".stage/tmux")
         self.random = random.Random(7)
         self.started, self.captions = 0, []
@@ -143,11 +144,11 @@ class Stage:
         for name in PICTURES:
             art.render(getattr(art, name)(), self.dir / f"{name}.png")
         wrapper = self.home / "bin/doener"
-        wrapper.write_text(f'#!/bin/sh\n[ "$1" = run ] && exec "{sys.executable}" "{HERE}/actors.py"\nexec "$HOME/.stage/doener" "$@"\n')
+        wrapper.write_text(f'#!/bin/sh\n[ "$1" = run ] && exec "{sys.executable}" "{HERE}/actors.py" {self.play}\nexec "$HOME/.stage/doener" "$@"\n')
         wrapper.chmod(0o755)
         (self.home / ".config/doener/config.toml").write_text(
             'staging_dir = "~/staging"\n[library]\nauto_publish = false\nmovies = "~/media/movies"\nshows = "~/media/shows"\nmusic = "~/media/music"\n')
-        (self.dir / "kitty.conf").write_text(KITTY.format(font=font, size=size, width=WINDOW[2], height=WINDOW[3]))
+        (self.dir / "kitty.conf").write_text(KITTY.format(font=font, size=size, width=self.window[2], height=self.window[3]))
         (self.dir / "prompt.fish").write_text(FISH)
         self.shell = "fish --no-config --private -C 'source ~/.stage/prompt.fish; clear'"
         (self.dir / "tmux.conf").write_text(TMUX + f'set -g default-command "{self.shell}"\n')
@@ -273,10 +274,13 @@ def running(cmd, **kwargs):
             p.wait(20)
 
 
-def record(s, raw):
+@contextlib.contextmanager
+def terminal(s):
+    """Opens the terminal on a virtual display. Yields what ffmpeg needs to record it, and its environment."""
+    size = f"{s.window[2]}x{s.window[3]}"
     log = open(s.dir / "log", "w")
     read, write = os.pipe()
-    with running([tool("Xvfb"), "-displayfd", str(write), "-screen", "0", f"{WINDOW[2]}x{WINDOW[3]}x24", "-nolisten", "tcp"], pass_fds=[write], stderr=log):
+    with running([tool("Xvfb"), "-displayfd", str(write), "-screen", "0", f"{size}x24", "-nolisten", "tcp"], pass_fds=[write], stderr=log):
         os.close(write)
         with os.fdopen(read) as f:
             display = ":" + f.readline().strip()
@@ -285,12 +289,16 @@ def record(s, raw):
             s.until(lambda: "❯" in s.tmux("capture-pane", "-p", check=False))
             time.sleep(1)
             try:
-                with running(["ffmpeg", "-y", "-v", "error", "-f", "x11grab", "-draw_mouse", "0", "-framerate", "30", "-video_size", f"{WINDOW[2]}x{WINDOW[3]}", "-i", display,
-                              "-c:v", "libx264", "-preset", "ultrafast", "-qp", "0", str(raw)], stdin=subprocess.DEVNULL, env=env):
-                    s.started = time.monotonic()
-                    play(s)
+                yield ["-f", "x11grab", "-draw_mouse", "0", "-framerate", "30", "-video_size", size, "-i", display], env
             finally:
                 s.tmux("kill-server", check=False)
+
+
+def record(s, raw):
+    with terminal(s) as (grab, env):
+        with running(["ffmpeg", "-y", "-v", "error", *grab, "-c:v", "libx264", "-preset", "ultrafast", "-qp", "0", str(raw)], stdin=subprocess.DEVNULL, env=env):
+            s.started = time.monotonic()
+            play(s)
 
 
 def finish(s, raw, out):

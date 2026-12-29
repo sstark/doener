@@ -12,6 +12,7 @@ import pathlib
 import random
 import shutil
 import subprocess
+import sys
 import threading
 import time
 
@@ -39,6 +40,9 @@ DISCS = [
                  ("The Signalmen - northern lines (1979 US)", "northern_other", {"type": "music", "artist": "The Signalmen", "title": "northern lines", "year": 1979})],
      "tracks": ["Departure", "Northern Lines", "Glass", "Pylons", "Snow Fence", "Last Junction", "Arrival"]},
 ]
+SHOW = {"kind": "video", "label": "SALTMARSH_LANE_S1_D2", "type": "Blu-ray disc", "gb": 38.6, "small": 9.0, "minutes": 176, "rate": 24, "titles": 4}
+# What is put in, for the video and for the screenshot. SHOW is only good for ripping: there is nothing to identify it by.
+PLAYS = {"video": DISCS, "screenshot": [DISCS[2], SHOW]}
 
 
 class Clock:
@@ -118,7 +122,8 @@ class Job:
 
 
 class Run:
-    def __init__(self):
+    def __init__(self, discs):
+        self.discs = discs
         self.lock_file = open(STATE / "worker.lock", "w")
         fcntl.flock(self.lock_file, fcntl.LOCK_EX)
         self.clock, self.jobs, self.printing = Clock(), [], threading.Lock()
@@ -132,7 +137,7 @@ class Run:
         self.log("/dev/sr0: waiting for discs")
         threading.Thread(target=self.convert_all, daemon=True).start()
         threading.Thread(target=self.file_all, daemon=True).start()
-        for number, disc in enumerate(DISCS):
+        for number, disc in enumerate(self.discs):
             while not (STAGE / f"insert{number}").exists():
                 time.sleep(.05)
             self.rip(disc, number)
@@ -152,7 +157,7 @@ class Run:
         folder = HOME / job.dir
         if disc["kind"] == "video":
             size = f"{disc['gb']:.1f} GB"
-            self.log(f"{job.id}: ripping {disc['label']}, 1 titles, {size}")
+            self.log(f"{job.id}: ripping {disc['label']}, {disc.get('titles', 1)} titles, {size}")
             total = disc["gb"] * 1000 / disc["rate"]
             files = [{"name": "title_t00.mkv", "title": 0, "seconds": disc["minutes"] * 60 + 12, "size": int(disc["gb"] * 1e9), "chapters": 24}]
         else:
@@ -267,6 +272,6 @@ class Run:
 
 if __name__ == "__main__":
     try:
-        Run().main()
+        Run(PLAYS[sys.argv[1]]).main()
     except KeyboardInterrupt:
         pass
