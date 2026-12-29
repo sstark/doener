@@ -27,9 +27,7 @@ remove. Tags, cover art and file names are done with care.
 
 ### Basic Workflow
 
-[![Screenshot: doener run on the left, doener status and doener answer on the right](assets/screenshot.png)](https://github.com/user-attachments/assets/80801e33-6b1e-44be-80c5-b68ea2466fd3)
-
-Click the picture for a video.
+[Screenshot: doener run on the left, doener status and doener answer on the right](https://github.com/user-attachments/assets/88ebfec2-9ec4-483a-8f87-8a3a4cfbae88)
 
 ## Getting started
 
