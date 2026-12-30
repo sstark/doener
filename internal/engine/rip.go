@@ -565,7 +565,7 @@ func (e *Engine) ripCopy(ctx context.Context, j *job.Job, source string, w watch
 	if len(ids) == len(local.Titles) {
 		ids = nil
 	}
-	mkv, stop = e.follow(watched{id: j.ID, dir: j.Dir, Step: pulse.Step{What: "saving titles", Total: size}})
+	mkv, stop = e.follow(watched{id: j.ID, dir: j.Dir, Step: pulse.Step{What: "extracting titles", Total: size}})
 	problems, err = mkv.Rip(ctx, "file:"+dir, j.Dir, ids)
 	problems = append(damage, problems...)
 	stop()
