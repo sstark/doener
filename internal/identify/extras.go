@@ -11,7 +11,7 @@ import (
 // the lengths alone, because that is all there is before the disc is ripped.
 // If it might as well be a show, there are none: it can still be decided later.
 func Extras(j *job.Job) (ids []int) {
-	l, n := ParseLabel(j.Label), ParseLabel(j.DiscName)
+	l, n := job.ParseLabel(j.Label), job.ParseLabel(j.DiscName)
 	l.Season = cmp.Or(l.Season, n.Season)
 	longest := mainSeconds(j.Files)
 	if longest < 60*60 || looksLikeTV(j.Files, l) {

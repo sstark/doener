@@ -66,7 +66,7 @@ func gone(j *job.Job, files ...job.File) *job.Job {
 // add identifies a disc, and keeps it for those that follow.
 func (s *archive) add(j *job.Job) (map[int][]int, *job.Question) {
 	s.Helper()
-	l := ParseLabel(j.Label)
+	l := job.ParseLabel(j.Label)
 	id := &job.Identity{Type: "tv", TMDBID: 1, Title: "Show", Disc: l.Disc}
 	id, q, err := s.x.show(context.Background(), j, l, tmdb.Work{TV: true, ID: 1, Title: "Show", Seasons: []int{1}}, id)
 	if err != nil {

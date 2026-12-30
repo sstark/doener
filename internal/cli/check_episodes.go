@@ -99,7 +99,9 @@ func (a *app) toCheck(words []string, season int) (jobs []*job.Job, skipped []sk
 			return nil, nil, err
 		}
 		// "The Knick, season 1" is not season 10.
-		exact := func(j *job.Job) bool { return strings.EqualFold(j.Name(), word) }
+		exact := func(j *job.Job) bool {
+			return strings.EqualFold(j.SeasonName(), word) || strings.EqualFold(j.Name(), word)
+		}
 		if slices.ContainsFunc(hits, exact) {
 			hits = slices.DeleteFunc(hits, func(j *job.Job) bool { return !exact(j) })
 		}
@@ -158,7 +160,7 @@ func (a *app) checkEpisodes(cmd *cobra.Command, jobs []*job.Job) error {
 		checks, err := x.CheckEpisodes(ctx, season, progress)
 		progress("")
 		if err != nil {
-			return fmt.Errorf("%s: %w", season[0].Name(), err)
+			return fmt.Errorf("%s: %w", season[0].SeasonName(), err)
 		}
 		for k, j := range season {
 			if i+k > 0 {

@@ -1,6 +1,7 @@
 package engine
 
 import (
+	"cmp"
 	"fmt"
 	"io/fs"
 	"os"
@@ -132,8 +133,9 @@ func (e *Engine) conflict(j *job.Job) (string, error) {
 }
 
 func existsQuestion(j *job.Job, path string) *job.Question {
+	name := cmp.Or(j.SeasonName(), j.Name())
 	return &job.Question{Kind: job.AskExists, Asked: time.Now(),
-		Text: fmt.Sprintf("You already have %s: %s\nIt will not be changed. What about the new rip?", j.Name(), path),
+		Text: fmt.Sprintf("You already have %s: %s\nIt will not be changed. What about the new rip?", name, path),
 		Choices: []job.Choice{
 			{Label: "Leave it in the staging area", Decision: job.Decision{Park: true}},
 			{Label: "Add it to the library as well", Decision: job.Decision{Add: true}},

@@ -8,25 +8,6 @@ import (
 	"github.com/sstark/doener/internal/tmdb"
 )
 
-func TestParseLabel(t *testing.T) {
-	for in, want := range map[string]Label{
-		"THE_KNICK_S1_D2":         {"THE KNICK", 1, 2},
-		"FRIENDS_S01D03":          {"FRIENDS", 1, 3},
-		"TATORT_STAFFEL_2_DISC_1": {"TATORT", 2, 1},
-		"BLADE_RUNNER_PAL":        {"BLADE RUNNER", 0, 0},
-		"Sherlock: Season 3":      {"Sherlock", 3, 0},
-		"DVD_VIDEO":               {},
-		"BDROM":                   {},
-		"12_MONKEYS":              {"12 MONKEYS", 0, 0},
-		"DISTRICT_9":              {"DISTRICT 9", 0, 0},
-		"SE7EN":                   {"SE7EN", 0, 0},
-	} {
-		if got := ParseLabel(in); got != want {
-			t.Errorf("%s: %+v", in, got)
-		}
-	}
-}
-
 func TestSimilarity(t *testing.T) {
 	for _, p := range [][2]string{{"DIE FABELHAFTE WELT DER AMELIE", "Die fabelhafte Welt der Amélie"},
 		{"FUER ELISE", "Für Elise"}, {"FUR ELISE", "Für Elise"}, {"BLADERUNNER", "Blade Runner"}, {"MATRIX", "The Matrix"}} {

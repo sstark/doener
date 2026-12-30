@@ -2,6 +2,7 @@
 package job
 
 import (
+	"cmp"
 	"fmt"
 	"regexp"
 	"slices"
@@ -291,7 +292,7 @@ type Choice struct {
 func (j *Job) Name() string {
 	switch {
 	case j.Identity != nil && j.Identity.Type == "tv":
-		return fmt.Sprintf("%s, season %d", j.Identity.Title, j.Identity.Season)
+		return withDisc(j.SeasonName(), j.Identity.Disc)
 	case j.Identity != nil && j.Identity.Album != nil:
 		a := j.Identity.Album
 		name := a.Artist + " - " + j.Identity.Title
@@ -308,12 +309,48 @@ func (j *Job) Name() string {
 		return fmt.Sprintf("%s (%d)", j.Identity.Title, j.Identity.Year)
 	case j.Identity != nil:
 		return j.Identity.Title
+	case j.labelName() != "":
+		return j.labelName()
 	case j.DiscName != "":
 		return j.DiscName
 	case j.Label != "":
 		return j.Label
 	}
 	return "unnamed disc"
+}
+
+// SeasonName is the same for all discs of a season, "" if this is no show.
+func (j *Job) SeasonName() string {
+	if j.Identity == nil || j.Identity.Type != "tv" {
+		return ""
+	}
+	return seasonName(j.Identity.Title, j.Identity.Season)
+}
+
+// labelName is the name of a disc of a show that is not identified yet, in the
+// same form as later. It is "" unless season and disc are known, because
+// a season alone may be a misunderstanding: Ocean's 11.
+func (j *Job) labelName() string {
+	if j.Kind != Video {
+		return ""
+	}
+	l, n := ParseLabel(j.Label), ParseLabel(j.DiscName)
+	title, season, disc := cmp.Or(n.Title, l.Title), cmp.Or(l.Season, n.Season), cmp.Or(l.Disc, n.Disc)
+	if title == "" || season == 0 || disc == 0 {
+		return ""
+	}
+	return withDisc(seasonName(title, season), disc)
+}
+
+func seasonName(title string, season int) string {
+	return fmt.Sprintf("%s, season %d", title, season)
+}
+
+func withDisc(name string, disc int) string {
+	if disc == 0 {
+		return name
+	}
+	return fmt.Sprintf("%s, disc %d", name, disc)
 }
 
 // Episodes tells which episodes are on the disc, such as "episodes 1–4 of 10",

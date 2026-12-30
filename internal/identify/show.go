@@ -13,7 +13,7 @@ import (
 	"github.com/sstark/doener/internal/tmdb"
 )
 
-func (x *Identifier) show(ctx context.Context, j *job.Job, l Label, work tmdb.Work, id *job.Identity) (*job.Identity, *job.Question, error) {
+func (x *Identifier) show(ctx context.Context, j *job.Job, l job.Label, work tmdb.Work, id *job.Identity) (*job.Identity, *job.Question, error) {
 	switch {
 	case j.Decision.Season != nil:
 		id.Season = *j.Decision.Season

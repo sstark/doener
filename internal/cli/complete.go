@@ -60,7 +60,7 @@ func completeChecks(path *string) cobra.CompletionFunc {
 			all, _ := a.store.List()
 			all = slices.DeleteFunc(all, func(j *job.Job) bool { return !offered(j) })
 			for _, season := range identify.Seasons(all) {
-				if name := season[0].Name(); len(season) > 1 && !slices.Contains(args, name) {
+				if name := season[0].SeasonName(); len(season) > 1 && !slices.Contains(args, name) {
 					out = append(out, describe(name, fmt.Sprintf("%d jobs", len(season))))
 				}
 			}

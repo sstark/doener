@@ -155,7 +155,7 @@ func (s *Store) Matches(part string) ([]*Job, error) {
 	}
 	if len(hits) == 0 && part != "" {
 		for _, j := range jobs {
-			if strings.Contains(strings.ToLower(j.Name()+"\n"+j.Label), strings.ToLower(part)) {
+			if strings.Contains(strings.ToLower(j.Name()+"\n"+j.Label+"\n"+j.DiscName), strings.ToLower(part)) {
 				hits = append(hits, j)
 			}
 		}

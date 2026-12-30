@@ -40,8 +40,8 @@ func (c candidate) label() string {
 }
 
 func (x *Identifier) video(ctx context.Context, j *job.Job) (*job.Identity, *job.Question, error) {
-	l := ParseLabel(j.Label)
-	if n := ParseLabel(j.DiscName); n.Title != "" {
+	l := job.ParseLabel(j.Label)
+	if n := job.ParseLabel(j.DiscName); n.Title != "" {
 		l.Season, l.Disc = cmp.Or(l.Season, n.Season), cmp.Or(l.Disc, n.Disc)
 	}
 	if id, err := x.discDB(ctx, j); id != nil || err != nil {
@@ -166,7 +166,7 @@ func discTitles(files []job.File) (out []discdb.Title) {
 }
 
 // work decides which movie or show it is.
-func (x *Identifier) work(ctx context.Context, j *job.Job, l Label) (work tmdb.Work, source string, q *job.Question, err error) {
+func (x *Identifier) work(ctx context.Context, j *job.Job, l job.Label) (work tmdb.Work, source string, q *job.Question, err error) {
 	d := j.Decision
 	switch {
 	case d.TMDBID != 0:
@@ -180,7 +180,7 @@ func (x *Identifier) work(ctx context.Context, j *job.Job, l Label) (work tmdb.W
 	if d.Query != "" {
 		queries = []string{d.Query}
 	} else {
-		for _, s := range []string{ParseLabel(j.DiscName).Title, l.Title} {
+		for _, s := range []string{job.ParseLabel(j.DiscName).Title, l.Title} {
 			if s != "" && !slices.Contains(queries, s) {
 				queries = append(queries, s)
 			}
@@ -197,7 +197,7 @@ func (x *Identifier) work(ctx context.Context, j *job.Job, l Label) (work tmdb.W
 	if x.AI != nil && d.Query == "" && (len(cands) == 0 || cands[0].score < 0.8) {
 		clues := fmt.Sprintf("Volume label: %q\nDisc name: %q\nLongest title: %.0f minutes, %d titles",
 			j.Label, j.DiscName, mainSeconds(j.Files)/60, len(j.Files))
-		if l.Title != "" || ParseLabel(j.DiscName).Title != "" {
+		if l.Title != "" || job.ParseLabel(j.DiscName).Title != "" {
 			titles, err := x.AI.Titles(ctx, clues)
 			if err != nil {
 				log.Printf("AI is not available: %v", err)
@@ -351,7 +351,7 @@ func longest(j *job.Job) string {
 }
 
 // looksLikeTV: a season in the label, or several titles of similar length.
-func looksLikeTV(files []job.File, l Label) bool {
+func looksLikeTV(files []job.File, l job.Label) bool {
 	if l.Season > 0 {
 		return true
 	}

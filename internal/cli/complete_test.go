@@ -90,11 +90,11 @@ func TestCompletion(t *testing.T) {
 	}
 
 	// Whole seasons can be checked.
-	knick := func(season int) string {
-		return add(job.Job{Kind: job.Video, State: job.Prepared, Files: []job.File{{Title: 0, Name: "a.mkv"}}, Identity: &job.Identity{Type: "tv", Title: "The Knick", TMDBID: 7, Season: season,
+	knick := func(season, disc int) string {
+		return add(job.Job{Kind: job.Video, State: job.Prepared, Files: []job.File{{Title: 0, Name: "a.mkv"}}, Identity: &job.Identity{Type: "tv", Title: "The Knick", TMDBID: 7, Season: season, Disc: disc,
 			Items: map[int]job.Item{0: {Role: job.RoleEpisode, Episodes: []int{2}}}}})
 	}
-	first, second, tenth := knick(1), knick(1), knick(10)
+	first, second, tenth := knick(1, 1), knick(1, 2), knick(10, 0)
 	if _, text := complete("check-episodes", ""); !strings.HasPrefix(text, "The Knick, season 1\t2 jobs\n"+tenth+"\t") {
 		t.Error(text)
 	}
@@ -111,6 +111,7 @@ func TestCompletion(t *testing.T) {
 		{"knick", -1, first + " " + second + " " + tenth},
 		{"knick", 1, first + " " + second},
 		{"the knick, season 1", -1, first + " " + second},
+		{"the knick, season 1, disc 2", -1, second},
 		{second, -1, second},
 		{"knick", 3, "knick: nothing of season 3 in staging"},
 		{show, -1, show + ": already published, and only jobs in staging are checked"},
