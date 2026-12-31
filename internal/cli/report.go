@@ -40,7 +40,7 @@ func recordLog(e *engine.Engine) {
 // contents explains the files of a report.
 var contents = map[string]string{
 	"summary.txt": "what is wrong", "expected.json": "your answers", "job.json": "the job", "versions.txt": "versions of the programs",
-	record.MakeMKV: "what MakeMKV said", record.Disc: "what was selected", record.Pulse: "how the rip went", record.Probe: "tracks of the files",
+	record.MakeMKV: "what MakeMKV said", record.Disc: "what was on the disc", record.CD: "how the tracks were read", record.Pulse: "how the rip went", record.Probe: "tracks of the files",
 	strings.TrimSuffix(record.HTTP, ".gz"): "answers of the web services", record.Identify: "how it was identified",
 	record.Evidence: "what the AI had to go by", record.Tools: "programs that failed", record.Log: "the log",
 }

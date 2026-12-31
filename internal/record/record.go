@@ -26,7 +26,8 @@ import (
 // only part of a report if the user wants that.
 const (
 	MakeMKV  = "makemkv.txt"    // what makemkvcon said, without progress
-	Disc     = "disc.jsonl"     // what was decided before ripping
+	Disc     = "disc.jsonl"     // what was decided before ripping; of a CD, its table of contents and CD-Text
+	CD       = "cd.jsonl"       // how the tracks of a CD were read
 	Pulse    = "pulse.jsonl"    // how the files grew, and read errors
 	Probe    = "ffprobe.jsonl"  // tracks of the files
 	HTTP     = "http.jsonl.gz"  // requests and answers of the services

@@ -63,6 +63,14 @@ func setup(t *testing.T, change func(*config.Config)) *fixture {
 	if change != nil {
 		change(c)
 	}
+	// The queue only starts if all tools are there, but nothing here uses them.
+	tools := t.TempDir()
+	for _, name := range engine.Tools(c) {
+		if err := os.WriteFile(filepath.Join(tools, name), nil, 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	t.Setenv("PATH", tools)
 	s, err := job.Open(c.StateDir)
 	if err != nil {
 		t.Fatal(err)

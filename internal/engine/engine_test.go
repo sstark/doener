@@ -1254,13 +1254,13 @@ func TestHiddenTrack(t *testing.T) {
 		if err := writeScript(f.e.Config.CD.Command, "#!/bin/sh\nfor a; do track=$out; out=$a; done\n[ \"$track\" = 0 ] || exit 1\n"+script); err != nil {
 			t.Fatal(err)
 		}
-		return f.e.ripHidden(t.Context(), "/dev/null", dir, 2)
+		return judgeHidden(f.e.readTrack(t.Context(), "/dev/null", dir, 0), 2)
 	}
 	if h, warning := rip("exec ffmpeg -v error -y -f lavfi -i sine -t 2 -ar 44100 -ac 2 $out"); h == nil || h.Name != "track00.wav" || warning != "" {
 		t.Error(h, warning)
 	}
 	os.Remove(dir + "/track00.wav")
-	if h, warning := rip("exec ffmpeg -v error -y -f lavfi -i anullsrc=r=44100:cl=stereo -t 2 -fflags +bitexact $out"); h != nil || warning != "" || exists(dir+"/track00.wav") {
+	if h, warning := rip("exec ffmpeg -v error -y -f lavfi -i anullsrc=r=44100:cl=stereo -t 2 -fflags +bitexact $out"); h != nil || warning != "" {
 		t.Error(h, warning)
 	}
 	if h, warning := rip("exit 1"); h != nil || !strings.Contains(warning, "hidden") {

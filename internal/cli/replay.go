@@ -16,7 +16,7 @@ func (b *builder) addReplay() {
 	var live, verbose bool
 	c := b.add("jobs", &cobra.Command{Use: "replay <report>...", Short: "Repeat what doener did, from a bug report",
 		Long: "Repeat what doener did with a disc, from the file of a bug report and with the code as it\n" +
-			"is now: selecting the titles, identifying the disc, and commenting on the rip.\n\n" +
+			"is now: selecting the titles or tracks, identifying the disc, and commenting on the rip.\n\n" +
 			"The disc is not needed, and nothing is changed on this computer. The services are not\n" +
 			"asked, their answers are in the report. It fails if the result is not what the user\n" +
 			"expects, so it can be used to test a fix.",

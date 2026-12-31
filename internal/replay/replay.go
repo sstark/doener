@@ -53,12 +53,13 @@ type runner struct {
 	out        io.Writer
 	expected   triage.Expected
 	incomplete bool
+	cds        map[string]*cd // by directory
 	verdict    triage.Verdict
 }
 
 // Run replays a report and describes it on out.
 func Run(ctx context.Context, r *Report, out io.Writer, o Options) error {
-	x := &runner{Report: r, Options: o, out: out}
+	x := &runner{Report: r, Options: o, out: out, cds: map[string]*cd{}}
 	if b := r.files["expected.json"]; b != nil {
 		if err := json.Unmarshal(b, &x.expected); err != nil {
 			return fmt.Errorf("expected.json: %w", err)
@@ -69,6 +70,7 @@ func Run(ctx context.Context, r *Report, out io.Writer, o Options) error {
 		if err := x.titles(ctx, dir); err != nil {
 			return err
 		}
+		x.cd(dir)
 		x.rip(dir)
 		if err := x.identify(ctx, dir); err != nil {
 			return err
@@ -349,6 +351,9 @@ func (x *runner) identifyOnce(ctx context.Context, dir string, from, to time.Tim
 	}
 	ctx, a := x.answers(ctx, dir, from, to)
 	defer a.cancel()
+	if cd := x.cds[dir]; cd != nil && j.Kind == job.Music && same(j.TOC, cd.then.TOC) && same(j.CDText, cd.then.Text) {
+		j.TOC, j.CDText = cd.now.TOC, cd.now.Text
+	}
 	j.Dir = filepath.Join(tmp, "files") // which doesn't exist
 	e.ID.Evidence = a.evidence
 	if e.ID.AcoustID != nil {

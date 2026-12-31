@@ -118,7 +118,7 @@ is not recorded.
 In a report, `summary.txt` has the guess of `triage`, and `expected.json` what the user says is right.
 
 `doener replay <report>` repeats what can be repeated without the disc, with the code as it is now:
-selecting the titles, every identification, and the comments on the rip. It shows where the result
+selecting the titles, what a CD says about itself and which of its tracks are kept, every identification, and the comments on the rip. It shows where the result
 differs from the recorded one, and whether it is what the user expects.
 
 - The services are not asked; `record.WithAnswers` answers their requests from the recording. If the

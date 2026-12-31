@@ -28,12 +28,12 @@ type packetCommand struct {
 	reserved  unsafe.Pointer
 }
 
-// ReadCDText returns the titles and artists stored on an audio CD. Track 0 is
-// the album. Few discs have it, so there is no error, just empty maps.
-func ReadCDText(dev string) (titles, artists map[int]string) {
+// ReadCDText returns the packs with the texts stored on an audio CD, see
+// ParseCDText. Few discs have them, so there is no error, just nothing.
+func ReadCDText(dev string) []byte {
 	fd, err := open(dev)
 	if err != nil {
-		return nil, nil
+		return nil
 	}
 	defer unix.Close(fd)
 	buf := make([]byte, 4+18*255*8)
@@ -43,19 +43,21 @@ func ReadCDText(dev string) (titles, artists map[int]string) {
 	_, _, e := unix.Syscall(unix.SYS_IOCTL, uintptr(fd), cdromSendPacket, uintptr(unsafe.Pointer(&c)))
 	runtime.KeepAlive(buf)
 	if e != 0 {
-		return nil, nil
+		return nil
 	}
 	n := 2 + int(buf[0])<<8 + int(buf[1])
 	if n < 4 || n > len(buf) {
-		return nil, nil
+		return nil
 	}
-	return parseCDText(buf[4:n])
+	return buf[4:n]
 }
 
-// parseCDText decodes packs of 18 bytes: type, track, sequence, block and
+// ParseCDText returns the titles and artists. Track 0 is the album.
+//
+// Packs have 18 bytes: type, track, sequence, block and
 // position, 12 bytes of text, checksum. Texts end with a zero byte and run on
 // from pack to pack and from track to track.
-func parseCDText(data []byte) (titles, artists map[int]string) {
+func ParseCDText(data []byte) (titles, artists map[int]string) {
 	type stream struct {
 		track int
 		text  []byte

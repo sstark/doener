@@ -17,6 +17,7 @@ import (
 
 	"github.com/sstark/doener/internal/drive"
 	"github.com/sstark/doener/internal/job"
+	"github.com/sstark/doener/internal/record"
 )
 
 const (
@@ -26,16 +27,8 @@ const (
 	sessionGap = 11400
 )
 
-// ReadTOC reads the table of contents and the numbers of the audio tracks.
-func ReadTOC(dev string) (*job.TOC, []int, error) {
-	tracks, leadout, err := drive.ReadTOC(dev)
-	if err != nil {
-		return nil, nil, err
-	}
-	return buildTOC(tracks, leadout)
-}
-
-func buildTOC(tracks []drive.Track, leadout int) (*job.TOC, []int, error) {
+// BuildTOC returns the table of contents and the numbers of the audio tracks.
+func BuildTOC(tracks []drive.Track, leadout int) (*job.TOC, []int, error) {
 	t := &job.TOC{Leadout: leadout + pregap}
 	var audio []int
 	for i, tr := range tracks {
@@ -94,24 +87,25 @@ func Hidden(t *job.TOC, audio []int) float64 {
 	return float64(t.Offsets[0]-pregap) / framesPerSecond
 }
 
-// Silent reports whether a ripped track has nothing to hear.
-func Silent(path string) (bool, error) {
+// Silence is the loudest that a track without anything to hear may be, of 32768.
+const Silence = 128 // about -48 dB
+
+// Peak returns how loud a ripped track is at most.
+func Peak(path string) (peak int, err error) {
 	const (
 		header = 44
-		quiet  = 128 // of 32768, about -48 dB
 		// Drives read a bit too early or late, so the end may belong to track 1.
 		end = 5 * 2352
 	)
 	b, err := os.ReadFile(path)
 	if err != nil {
-		return false, err
+		return 0, err
 	}
 	for i := header; i+1 < len(b)-end; i += 2 {
-		if v := int16(binary.LittleEndian.Uint16(b[i:])); v > quiet || v < -quiet {
-			return false, nil
-		}
+		v := int(int16(binary.LittleEndian.Uint16(b[i:])))
+		peak = max(peak, v, -v)
 	}
-	return true, nil
+	return peak, nil
 }
 
 // Rip reads one track into dir. Track 0 is what lies before track 1. If the careful mode fails or takes too long,
@@ -119,11 +113,23 @@ func Silent(path string) (bool, error) {
 func Rip(ctx context.Context, command, dev, dir string, track int, limit time.Duration) (name, warning string, err error) {
 	name = fmt.Sprintf("track%02d.wav", track)
 	path := filepath.Join(dir, name)
-	run := func(extra ...string) error {
+	run := func(extra ...string) (err error) {
+		start := time.Now()
+		var out []byte
+		defer func() {
+			seen := map[string]any{"track": track, "options": extra, "seconds": time.Since(start).Seconds(), "output": string(out[:min(len(out), 64<<10)])}
+			if st, err := os.Stat(path); err == nil {
+				seen["bytes"] = st.Size()
+			}
+			if err != nil {
+				seen["error"] = err.Error()
+			}
+			record.From(ctx).Add(record.CD, seen)
+		}()
 		tctx, cancel := context.WithTimeout(ctx, limit)
 		defer cancel()
 		args := append([]string{"-q", "-d", dev}, extra...)
-		out, err := exec.CommandContext(tctx, command, append(args, fmt.Sprint(track), path)...).CombinedOutput()
+		out, err = exec.CommandContext(tctx, command, append(args, fmt.Sprint(track), path)...).CombinedOutput()
 		if tctx.Err() != nil {
 			return tctx.Err()
 		}

@@ -18,7 +18,7 @@ func TestDiscID(t *testing.T) {
 }
 
 func TestEnhancedCD(t *testing.T) {
-	toc, audio, err := buildTOC([]drive.Track{{Number: 1, LBA: 0}, {Number: 2, LBA: 10000}, {Number: 3, LBA: 40000, Data: true}}, 60000)
+	toc, audio, err := BuildTOC([]drive.Track{{Number: 1, LBA: 0}, {Number: 2, LBA: 10000}, {Number: 3, LBA: 40000, Data: true}}, 60000)
 	if err != nil || len(audio) != 2 || toc.Last != 2 || toc.Leadout != 40000+150-11400 {
 		t.Error(toc, audio, err)
 	}
@@ -33,7 +33,7 @@ func TestHidden(t *testing.T) {
 		{[]drive.Track{{Number: 1, LBA: 7500}, {Number: 2, LBA: 10000}}, 100},
 		{[]drive.Track{{Number: 1, LBA: 7500, Data: true}, {Number: 2, LBA: 10000}}, 0},
 	} {
-		toc, audio, err := buildTOC(c.tracks, 60000)
+		toc, audio, err := BuildTOC(c.tracks, 60000)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -56,7 +56,7 @@ func TestSilent(t *testing.T) {
 		if err := os.WriteFile(path, b, 0o644); err != nil {
 			t.Fatal(err)
 		}
-		if got, err := Silent(path); err != nil || got != c.silent {
+		if got, err := Peak(path); err != nil || (got <= Silence) != c.silent {
 			t.Error(c, got, err)
 		}
 	}

@@ -379,7 +379,8 @@ the cause is in doener, or e.g. a missing entry there. Open an
 [issue](https://github.com/sstark/doener/issues/new/choose) with the summary it shows and the file, whatever the guess is.
 
 doener records what it learns about each disc: what MakeMKV said, the answers of the web
-services, the tracks and sizes of the files, and the log. So you don't have to turn anything on
+services, the tracks and sizes of the files, how the tracks of a CD were read and what they sound like (as a
+fingerprint for AcoustID), and the log. So you don't have to turn anything on
 beforehand, and I don't need the disc.
 
 Nothing is sent by itself, and there is no video or audio in it. API keys, your e-mail address and

@@ -86,9 +86,9 @@ func Status(dev string) (Media, error) {
 
 // Track is one entry of the table of contents.
 type Track struct {
-	Number int
-	LBA    int
-	Data   bool
+	Number int  `json:"number"`
+	LBA    int  `json:"lba"`
+	Data   bool `json:"data,omitempty"`
 }
 
 type tocEntry struct {
