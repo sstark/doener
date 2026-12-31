@@ -29,19 +29,20 @@ type Config struct {
 	NotifyCommand        []string `toml:"notify_command"`
 	DesktopNotifications bool     `toml:"desktop_notifications"`
 
-	MakeMKV     MakeMKV     `toml:"makemkv"`
-	CD          CD          `toml:"cd"`
-	Library     Library     `toml:"library"`
-	Languages   Languages   `toml:"languages"`
-	TMDB        TMDB        `toml:"tmdb"`
-	Fanart      Fanart      `toml:"fanart"`
-	MusicBrainz MusicBrainz `toml:"musicbrainz"`
-	AI          AI          `toml:"ai"`
-	Identify    Identify    `toml:"identify"`
-	GnuDB       GnuDB       `toml:"gnudb"`
-	AcoustID    AcoustID    `toml:"acoustid"`
-	Encode      Encode      `toml:"encode"`
-	Jellyfin    Jellyfin    `toml:"jellyfin"`
+	MakeMKV        MakeMKV        `toml:"makemkv"`
+	CD             CD             `toml:"cd"`
+	Library        Library        `toml:"library"`
+	Languages      Languages      `toml:"languages"`
+	TMDB           TMDB           `toml:"tmdb"`
+	Fanart         Fanart         `toml:"fanart"`
+	MusicBrainz    MusicBrainz    `toml:"musicbrainz"`
+	AI             AI             `toml:"ai"`
+	Identify       Identify       `toml:"identify"`
+	GnuDB          GnuDB          `toml:"gnudb"`
+	AcoustID       AcoustID       `toml:"acoustid"`
+	Encode         Encode         `toml:"encode"`
+	Jellyfin       Jellyfin       `toml:"jellyfin"`
+	Audiobookshelf Audiobookshelf `toml:"audiobookshelf"`
 }
 
 type MakeMKV struct {
@@ -94,6 +95,12 @@ type Fanart struct {
 }
 
 type Jellyfin struct {
+	URL        string `toml:"url"`
+	APIKey     string `toml:"api_key"`
+	APIKeyFile string `toml:"api_key_file"`
+}
+
+type Audiobookshelf struct {
 	URL        string `toml:"url"`
 	APIKey     string `toml:"api_key"`
 	APIKeyFile string `toml:"api_key_file"`
@@ -190,7 +197,7 @@ func Load(path string, explicit bool) (*Config, error) {
 	}
 	for _, p := range []*string{&c.StateDir, &c.StagingDir, &c.Library.Movies, &c.Library.Shows,
 		&c.Library.Music, &c.Library.Audiobooks, &c.Encode.OriginalDir, &c.TMDB.APIKeyFile, &c.Fanart.APIKeyFile, &c.MakeMKV.KeyFile,
-		&c.AcoustID.UserKeyFile, &c.Jellyfin.APIKeyFile} {
+		&c.AcoustID.UserKeyFile, &c.Jellyfin.APIKeyFile, &c.Audiobookshelf.APIKeyFile} {
 		if *p, err = expand(*p); err != nil {
 			return nil, err
 		}
@@ -281,3 +288,8 @@ func (f Fanart) Key() (string, error) { return secret("FANART_API_KEY", f.APIKey
 
 // Key returns the API key of the Jellyfin server, or "" if there is none.
 func (j Jellyfin) Key() (string, error) { return secret("JELLYFIN_API_KEY", j.APIKey, j.APIKeyFile) }
+
+// Key returns the API key of the Audiobookshelf server, or "" if there is none.
+func (a Audiobookshelf) Key() (string, error) {
+	return secret("AUDIOBOOKSHELF_API_KEY", a.APIKey, a.APIKeyFile)
+}

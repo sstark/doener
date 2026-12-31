@@ -11,6 +11,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/sstark/doener/internal/audiobookshelf"
 	"github.com/sstark/doener/internal/config"
 	"github.com/sstark/doener/internal/drive"
 	"github.com/sstark/doener/internal/engine"
@@ -106,6 +107,16 @@ func (a *app) doctor(ctx context.Context) error {
 		}
 		check("Jellyfin "+c.URL, err)
 	}
+	if c := a.config.Audiobookshelf; c.URL != "" {
+		key, err := c.Key()
+		if err == nil {
+			var server *audiobookshelf.Client
+			if server, err = audiobookshelf.New(c.URL, key); err == nil {
+				err = server.Check(ctx)
+			}
+		}
+		check("Audiobookshelf "+c.URL, err)
+	}
 	optional := unused(a.config, now)
 	if !kernlog.Available(ctx) {
 		optional = append(optional, "kernel log: not readable; it tells where a disc has read errors while it is still being ripped "+
@@ -170,7 +181,9 @@ func unused(c *config.Config, now time.Time) (out []string) {
 		add(key == "", "AcoustID key: none; needed from 2027 on to recognize CDs by their sound; "+acoustIDKeyHint)
 	}
 	add(c.GnuDB.URL == "" || c.GnuDB.Email == "", "GnuDB: off; it knows further CDs, but gets to see your e-mail address (gnudb.email)")
-	add(c.Jellyfin.URL == "", "Jellyfin: no server; it can scan its libraries when something was published (jellyfin.url)")
+	add(c.Jellyfin.URL == "", "Jellyfin: no server; it can scan its libraries when a movie or episodes were published (jellyfin.url)")
+	add(c.Library.Audiobooks != "" && c.Audiobookshelf.URL == "", "Audiobookshelf: no server; it can scan its libraries when an audiobook was published, "+
+		"if it doesn't notice that by itself (audiobookshelf.url)")
 	add(!media.HasOCR(), "tesseract: not found; check-episodes needs it or the AI, and is slower with only the AI")
 	if c.DesktopNotifications {
 		_, err := exec.LookPath("notify-send")

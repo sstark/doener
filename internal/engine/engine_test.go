@@ -16,6 +16,7 @@ import (
 	"testing/synctest"
 	"time"
 
+	"github.com/sstark/doener/internal/audiobookshelf"
 	"github.com/sstark/doener/internal/config"
 	"github.com/sstark/doener/internal/discdb"
 	"github.com/sstark/doener/internal/identify"
@@ -440,7 +441,7 @@ func TestManualPublish(t *testing.T) {
 	}))
 	defer srv.Close()
 	var err error
-	if f.e.Server, err = jellyfin.New(srv.URL, "k"); err != nil {
+	if f.e.Jellyfin, err = jellyfin.New(srv.URL, "k"); err != nil {
 		t.Fatal(err)
 	}
 	f.disc("DUNE", 40)
@@ -490,7 +491,7 @@ func TestScanOnce(t *testing.T) {
 	}))
 	defer srv.Close()
 	var err error
-	if f.e.Server, err = jellyfin.New(srv.URL, "k"); err != nil {
+	if f.e.Jellyfin, err = jellyfin.New(srv.URL, "k"); err != nil {
 		t.Fatal(err)
 	}
 	f.disc("DUNE", 40)
@@ -658,6 +659,42 @@ func TestAudiobook(t *testing.T) {
 	f.answer(j.ID, "audiobook")
 	f.work()
 	f.want(f.get(j.ID), job.NeedsInput)
+}
+
+// TestScanKinds has every server only hear about what it is for.
+func TestScanKinds(t *testing.T) {
+	f := setup(t)
+	f.books()
+	var got []string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodPost {
+			got = append(got, r.URL.Path)
+		}
+		fmt.Fprint(w, `{"libraries":[{"id":"b","mediaType":"book"},{"id":"p","mediaType":"podcast"}]}`)
+	}))
+	defer srv.Close()
+	var err error
+	if f.e.Jellyfin, err = jellyfin.New(srv.URL, "k"); err != nil {
+		t.Fatal(err)
+	}
+	if f.e.Audiobookshelf, err = audiobookshelf.New(srv.URL, "k"); err != nil {
+		t.Fatal(err)
+	}
+	check := func(what string, want ...string) {
+		t.Helper()
+		f.want(f.work(), job.Done)
+		if !slices.Equal(got, want) {
+			t.Errorf("%s: %q instead of %q", what, got, want)
+		}
+		got = nil
+	}
+	f.cd("poems", nil)
+	check("music")
+	f.cd("drama", nil)
+	check("audiobook", "/api/libraries/b/scan")
+	f.disc("DUNE", 40)
+	f.rip()
+	check("movie", "/Library/Refresh")
 }
 
 func TestAudiobookSet(t *testing.T) {

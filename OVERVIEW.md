@@ -38,6 +38,8 @@ tool or service.
 │ spot    │ │               │ │ llm           │        │
 │ kernlog │ │               │ │ fanart *      │        │
 │         │ │               │ │ jellyfin *    │        │
+│         │ │               │ │ audiobook-    │        │
+│         │ │               │ │   shelf *     │        │
 └────┬────┘ └───────┬───────┘ └───────┬───────┘        │
      ▼              ▼                 ▼                ▼
 ┌──────────────────────────────────────────────────────────────┐
@@ -76,7 +78,8 @@ of them directly, mostly for `doener doctor`. Dependencies only point downwards.
 | `tmdb`, `discdb`, `wikidata` | movies and shows, titles of discs, lengths of cuts |
 | `musicbrainz`, `gnudb`, `acoustid` | audio CDs |
 | `llm` | local AI (Ollama) |
-| `fanart`, `jellyfin` | artwork; having Jellyfin scan its libraries |
+| `fanart` | artwork |
+| `jellyfin`, `audiobookshelf` | having these servers scan their libraries |
 | **Helpers** | |
 | `record` | records the output of the tools and the answers of the services, for `doener report` |
 | `replay` | repeats from a report what doener did, for `doener replay` |

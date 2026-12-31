@@ -14,6 +14,7 @@ import (
 
 	"golang.org/x/sys/unix"
 
+	"github.com/sstark/doener/internal/audiobookshelf"
 	"github.com/sstark/doener/internal/config"
 	"github.com/sstark/doener/internal/drive"
 	"github.com/sstark/doener/internal/fanart"
@@ -27,18 +28,19 @@ import (
 )
 
 type Engine struct {
-	poll    time.Duration // how often to look for work
-	Config  *config.Config
-	Store   *job.Store
-	ID      *identify.Identifier
-	MKV     *makemkv.Client
-	Art     *fanart.Client   // nil = no artwork
-	Server  *jellyfin.Client // nil = none
-	scanDue bool             // something was published; only for the lane that publishes
-	alerts  chan string      // for the desktop
-	images  httpx.Client
-	Records *record.Recorder // nil = off
-	Force   bool             // rip duplicates too
+	poll                time.Duration // how often to look for work
+	Config              *config.Config
+	Store               *job.Store
+	ID                  *identify.Identifier
+	MKV                 *makemkv.Client
+	Art                 *fanart.Client         // nil = no artwork
+	Jellyfin            *jellyfin.Client       // nil = none
+	Audiobookshelf      *audiobookshelf.Client // nil = none
+	videosDue, booksDue bool                   // to be scanned, because something was published; only for the lane that publishes
+	alerts              chan string            // for the desktop
+	images              httpx.Client
+	Records             *record.Recorder // nil = off
+	Force               bool             // rip duplicates too
 }
 
 func New(c *config.Config, s *job.Store) (*Engine, error) {
@@ -50,13 +52,23 @@ func New(c *config.Config, s *job.Store) (*Engine, error) {
 	if err != nil {
 		return nil, err
 	}
-	var server *jellyfin.Client
+	var videos *jellyfin.Client
 	if c.Jellyfin.URL != "" {
 		key, err := c.Jellyfin.Key()
 		if err != nil {
 			return nil, err
 		}
-		if server, err = jellyfin.New(c.Jellyfin.URL, key); err != nil {
+		if videos, err = jellyfin.New(c.Jellyfin.URL, key); err != nil {
+			return nil, err
+		}
+	}
+	var books *audiobookshelf.Client
+	if c.Audiobookshelf.URL != "" {
+		key, err := c.Audiobookshelf.Key()
+		if err != nil {
+			return nil, err
+		}
+		if books, err = audiobookshelf.New(c.Audiobookshelf.URL, key); err != nil {
 			return nil, err
 		}
 	}
@@ -64,7 +76,7 @@ func New(c *config.Config, s *job.Store) (*Engine, error) {
 	if c.Record {
 		records = record.New(c.StateDir, "# doener "+version.String()+"\n"+c.Public(), c.Redactions())
 	}
-	return &Engine{Records: records, Server: server, poll: 2 * time.Second, alerts: make(chan string, 10), Config: c, Store: s, ID: x, Art: fanart.New(c.Fanart.URL, fanartKey, c.TMDB.Language), MKV: &makemkv.Client{
+	return &Engine{Records: records, Jellyfin: videos, Audiobookshelf: books, poll: 2 * time.Second, alerts: make(chan string, 10), Config: c, Store: s, ID: x, Art: fanart.New(c.Fanart.URL, fanartKey, c.TMDB.Language), MKV: &makemkv.Client{
 		Command: c.MakeMKV.Command, MinLength: c.MakeMKV.MinLength,
 		Stall: time.Duration(c.MakeMKV.StallMinutes) * time.Minute,
 	}}, nil

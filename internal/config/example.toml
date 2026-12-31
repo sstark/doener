@@ -86,9 +86,20 @@ audiobook_name = "{{.AlbumArtist}}/{{.Album}}/{{if gt .Discs 1}}{{.Disc}}-{{end}
 
 [jellyfin]
 # Address of a Jellyfin server, e.g. "http://localhost:8096", that scans its
-# libraries when something was published; only once for several discs in a row.
+# libraries when a movie or episodes were published; only once for several discs in a row.
 # Empty = don't. The key is made in Jellyfin's dashboard under "API Keys". Better
 # keep it in a file of its own. $JELLYFIN_API_KEY takes precedence.
+url = ""
+api_key = ""
+api_key_file = ""
+
+[audiobookshelf]
+# Address of an Audiobookshelf server, e.g. "http://localhost:13378", that scans
+# all its libraries for books when an audiobook was published; only once for
+# several discs in a row. Empty = don't. It isn't needed if the server notices new
+# files by itself, which often doesn't work on network shares. The key is made in
+# its settings under "API Keys" and must belong to an admin. Better keep it in a
+# file of its own. $AUDIOBOOKSHELF_API_KEY takes precedence.
 url = ""
 api_key = ""
 api_key_file = ""

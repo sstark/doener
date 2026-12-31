@@ -15,7 +15,8 @@ func (c *Config) Public() string {
 	if key, err := c.TMDB.Key(); err == nil { // it may be in a file or in the environment
 		p.TMDB.APIKey = key
 	}
-	for _, s := range []*string{&p.TMDB.APIKey, &p.Fanart.APIKey, &p.Jellyfin.APIKey, &p.Jellyfin.URL, &p.GnuDB.Email} {
+	for _, s := range []*string{&p.TMDB.APIKey, &p.Fanart.APIKey, &p.Jellyfin.APIKey, &p.Jellyfin.URL,
+		&p.Audiobookshelf.APIKey, &p.Audiobookshelf.URL, &p.GnuDB.Email} {
 		if *s != "" {
 			*s = "<removed>"
 		}
@@ -44,7 +45,7 @@ func (c *Config) Redactions() (pairs []string) {
 			}
 		}
 	}
-	for _, key := range []func() (string, error){c.TMDB.Key, c.Fanart.Key, c.AcoustID.Key, c.Jellyfin.Key} {
+	for _, key := range []func() (string, error){c.TMDB.Key, c.Fanart.Key, c.AcoustID.Key, c.Jellyfin.Key, c.Audiobookshelf.Key} {
 		if s, err := key(); err == nil {
 			hide(s, "<removed>")
 		}
@@ -56,6 +57,7 @@ func (c *Config) Redactions() (pairs []string) {
 	}
 	hide(c.GnuDB.Email, "<removed>")
 	hide(strings.TrimRight(c.Jellyfin.URL, "/"), "http://jellyfin")
+	hide(strings.TrimRight(c.Audiobookshelf.URL, "/"), "http://audiobookshelf")
 	if u, err := url.Parse(c.AI.URL); err == nil && u.Hostname() != "localhost" && u.Hostname() != "127.0.0.1" {
 		hide(strings.TrimRight(c.AI.URL, "/"), "http://ai")
 	}
@@ -77,7 +79,7 @@ func FromPublic(text string) (*Config, error) {
 		return nil, err
 	}
 	c.Record, c.DesktopNotifications, c.NotifyCommand = false, false, nil
-	c.Jellyfin, c.Fanart = Jellyfin{}, Fanart{}
+	c.Jellyfin, c.Audiobookshelf, c.Fanart = Jellyfin{}, Audiobookshelf{}, Fanart{}
 	c.TMDB.APIKeyFile, c.AcoustID.UserKeyFile, c.MakeMKV.KeyFile = "", "", ""
 	if c.GnuDB.Email != "" {
 		c.GnuDB.Email = "removed@example.org"

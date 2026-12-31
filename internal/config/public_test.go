@@ -7,7 +7,7 @@ import (
 
 func TestPublic(t *testing.T) {
 	t.Setenv("HOME", "/home/me")
-	for _, k := range []string{"TMDB_API_KEY", "FANART_API_KEY", "ACOUSTID_USER_KEY", "JELLYFIN_API_KEY"} {
+	for _, k := range []string{"TMDB_API_KEY", "FANART_API_KEY", "ACOUSTID_USER_KEY", "JELLYFIN_API_KEY", "AUDIOBOOKSHELF_API_KEY"} {
 		t.Setenv(k, "")
 	}
 	c, err := Load("/nonexistent", false)
@@ -16,7 +16,8 @@ func TestPublic(t *testing.T) {
 	}
 	c.TMDB.APIKey, c.Fanart.APIKey, c.Jellyfin.APIKey = "tmdb-key", "fanart-key", "jelly-key"
 	c.GnuDB.Email, c.Jellyfin.URL, c.NotifyCommand = "me@example.org", "http://nas:8096", []string{"push", "token"}
-	secrets := []string{"tmdb-key", "fanart-key", "jelly-key", "me@example.org", "nas:8096", "/home/me"}
+	c.Audiobookshelf.APIKey, c.Audiobookshelf.URL = "shelf-key", "http://books:13378"
+	secrets := []string{"shelf-key", "books:13378", "tmdb-key", "fanart-key", "jelly-key", "me@example.org", "nas:8096", "/home/me"}
 	text := strings.NewReplacer(c.Redactions()...).Replace(c.Public())
 	for _, s := range append(secrets, "token") {
 		if strings.Contains(text, s) {

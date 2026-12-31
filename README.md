@@ -237,8 +237,8 @@ program on every event.
 
 ## Jellyfin
 
-With the address of your server, doener has it scan its libraries when something was
-published. If several discs are published in a row, it does so once, after the last one. Create the key in Jellyfin's dashboard under "API Keys".
+With the address of your server, doener has it scan its libraries when a movie or
+episodes were published. If several discs are published in a row, it does so once, after the last one. Create the key in Jellyfin's dashboard under "API Keys".
 
 ```toml
 [jellyfin]
@@ -248,6 +248,20 @@ api_key_file = "~/.config/doener/jellyfin-key"
 
 If the server can't be reached, the disc is still done; you only get an `error` event.
 `doener doctor` checks the address and the key.
+
+## Audiobookshelf
+
+Audiobookshelf normally notices new files by itself. If it doesn't, e.g. because its library is on
+a network share, doener can have it scan all its libraries for books when an audiobook was
+published. Podcasts are left alone. Create the key in its settings under "API Keys", for a user who is an admin.
+
+```toml
+[audiobookshelf]
+url = "http://localhost:13378"
+api_key_file = "~/.config/doener/audiobookshelf-key"
+```
+
+Apart from that, it works as with Jellyfin.
 
 ## Shell completion
 
@@ -338,6 +352,7 @@ settings are in the `[encode]` section.
 | fanart.tv personal key | new posters, backdrops and logos sooner | optional |
 | AcoustID user key | CDs that MusicBrainz doesn't know | optional, needed from 2027 on |
 | Jellyfin API key | having Jellyfin scan its libraries | optional |
+| Audiobookshelf API key | having Audiobookshelf scan its libraries | optional |
 
 Each can be read from a file (`*_file` settings), which suits sops.
 

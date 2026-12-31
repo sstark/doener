@@ -35,7 +35,7 @@ type fixture struct {
 
 // setup has a doener with services that know two movies with the same name.
 func setup(t *testing.T, change func(*config.Config)) *fixture {
-	for _, k := range []string{"TMDB_API_KEY", "FANART_API_KEY", "ACOUSTID_USER_KEY", "JELLYFIN_API_KEY"} {
+	for _, k := range []string{"TMDB_API_KEY", "FANART_API_KEY", "ACOUSTID_USER_KEY", "JELLYFIN_API_KEY", "AUDIOBOOKSHELF_API_KEY"} {
 		t.Setenv(k, "")
 	}
 	mux := http.NewServeMux()

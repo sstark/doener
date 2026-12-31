@@ -103,19 +103,27 @@ func (e *Engine) step(ctx context.Context, lane int) bool {
 	return false
 }
 
-// scan tells Jellyfin about what was published. It comes after the last of
-// several jobs, because every request makes Jellyfin start over.
+// scan tells the media servers about what was published. It comes after the last
+// of several jobs, because every request makes Jellyfin start over.
 func (e *Engine) scan(ctx context.Context) {
-	if e.Server == nil || !e.scanDue {
-		return
+	ctx = context.WithoutCancel(ctx) // also if doener is being stopped: nobody would do it later
+	tell := func(due *bool, name string, scan func(context.Context) error) {
+		if !*due {
+			return
+		}
+		*due = false
+		if err := scan(ctx); err != nil {
+			e.notify("error", "%s didn't scan the library: %v", name, err)
+			return
+		}
+		log.Printf("%s scans the library", name)
 	}
-	e.scanDue = false
-	// Also if doener is being stopped: nobody would do it later.
-	if err := e.Server.Scan(context.WithoutCancel(ctx)); err != nil {
-		e.notify("error", "Jellyfin didn't scan the library: %v", err)
-		return
+	if e.Jellyfin != nil {
+		tell(&e.videosDue, "Jellyfin", e.Jellyfin.Scan)
 	}
-	log.Print("Jellyfin scans the library")
+	if e.Audiobookshelf != nil {
+		tell(&e.booksDue, "Audiobookshelf", e.Audiobookshelf.Scan)
+	}
 }
 
 // errEncode marks errors that won't go away by waiting.
@@ -356,7 +364,13 @@ func (e *Engine) publish(ctx context.Context, j *job.Job) error {
 		}
 	}
 	e.notify("done", "%s is in the library%s", nameWithEpisodes(j), missing)
-	e.scanDue = e.scanDue || filed > 0
+	if filed > 0 {
+		if j.Kind == job.Video {
+			e.videosDue = true
+		} else if a := j.Identity.Album; a != nil && a.Audiobook && e.Config.Library.Audiobooks != "" {
+			e.booksDue = true
+		}
+	}
 	return nil
 }
 

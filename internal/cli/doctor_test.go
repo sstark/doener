@@ -56,6 +56,11 @@ func TestUnused(t *testing.T) {
 		t.Error(err)
 	}
 
+	c.Library.Audiobooks = "/books"
+	check(before, "Audiobookshelf")
+	c.Audiobookshelf.URL = "http://localhost:13378"
+	check(before)
+
 	c.Encode.Enabled, c.Fanart.URL, c.AcoustID.URL, c.Identify.TheDiscDB, c.Identify.Wikidata = false, "", "", "", ""
 	check(after, "encoding", "TheDiscDB", "Wikidata", "fanart.tv", "AcoustID")
 }
