@@ -146,6 +146,12 @@ func (e *Engine) ripVideo(ctx context.Context, dev string) error {
 	}
 	// Is reading everything once faster than title by title?
 	discSize := drive.Size(dev)
+	layout := spot.Disc{Bluray: strings.Contains(disc.Type, "Blu-ray"), DiscSize: discSize}
+	if first, parallel, err := drive.FirstLayer(dev, layout.Bluray); err != nil {
+		log.Print(err) // the position of read errors is only less exact then
+	} else {
+		layout.FirstLayer, layout.Parallel = first, parallel
+	}
 	backup := disc.Sources[dev]
 	if !e.Config.MakeMKV.CopyFirst || !strings.Contains(disc.Type, "Blu-ray") || discSize == 0 || size < discSize/10*11 && len(selected) <= 3 {
 		backup = ""
@@ -195,7 +201,7 @@ func (e *Engine) ripVideo(ctx context.Context, dev string) error {
 	log.Printf("%s: ripping %s, %d titles, %.1f GB", j.ID, j.Name(), len(wanted), float64(size)/1e9)
 	var files []job.File
 	var warnings, problems, earlierProblems []string
-	w := watched{id: j.ID, dev: dev, rec: rec, Step: pulse.Step{Bluray: strings.Contains(disc.Type, "Blu-ray"), DiscSize: discSize}}
+	w := watched{id: j.ID, dev: dev, rec: rec, Step: pulse.Step{Disc: layout}}
 	if backup != "" {
 		files, warnings, problems, err = e.ripCopy(ctx, j, backup, w, wanted, size)
 		if err != nil && ctx.Err() == nil && !errors.Is(err, makemkv.ErrLicense) {
@@ -237,7 +243,7 @@ func (e *Engine) ripVideo(ctx context.Context, dev string) error {
 	damage := makemkv.Damage(slices.Concat(earlierProblems, problems))
 	where := ""
 	if len(damage) > 0 {
-		where = findDirt(dev, strings.Contains(disc.Type, "Blu-ray"), discSize, makemkv.Unread(damage))
+		where = findDirt(dev, layout, makemkv.Unread(damage))
 	}
 	if len(files) == 0 {
 		msg := "nothing could be ripped"
@@ -518,8 +524,8 @@ const readErrors = "the disc has read errors: "
 
 // findDirt says where on the disc the given offsets in files are, or nothing if
 // it can't find out.
-func findDirt(dev string, bluray bool, size int64, unread map[string][]int64) string {
-	if len(unread) == 0 || size == 0 {
+func findDirt(dev string, disc spot.Disc, unread map[string][]int64) string {
+	if len(unread) == 0 || disc.DiscSize == 0 {
 		return ""
 	}
 	found := make(chan string, 1)
@@ -541,7 +547,7 @@ func findDirt(dev string, bluray bool, size int64, unread map[string][]int64) st
 						err = lerr
 						break
 					}
-					rings = append(rings, spot.Video(bluray, size, pos))
+					rings = append(rings, disc.Video(pos))
 				}
 			}
 		}

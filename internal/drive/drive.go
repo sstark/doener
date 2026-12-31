@@ -3,11 +3,14 @@ package drive
 
 import (
 	"context"
+	"encoding/binary"
+	"errors"
 	"fmt"
 	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"time"
 	"unsafe"
 
 	"golang.org/x/sys/unix"
@@ -19,6 +22,7 @@ const (
 	cdromReadTOCEntry = 0x5306
 	cdromDriveStatus  = 0x5326
 	cdromDiscStatus   = 0x5327
+	dvdReadStruct     = 0x5390
 
 	cdslCurrent = 0x7fffffff
 	cdsDiscOK   = 4
@@ -128,6 +132,108 @@ func ReadTOC(dev string) (tracks []Track, leadoutLBA int, err error) {
 	}
 	t, err := entry(leadout)
 	return tracks, int(t.lba), err
+}
+
+// FirstLayer returns how many bytes are on the first layer of a DVD or Blu-ray, or 0 if
+// it has only one, and whether the second layer is read from the inside out like the
+// first.
+func FirstLayer(dev string, bluray bool) (size int64, parallel bool, err error) {
+	fd, err := open(dev)
+	if err != nil {
+		return 0, false, err
+	}
+	defer unix.Close(fd)
+	if bluray {
+		b, err := DiscInformation(fd)
+		if err == nil {
+			size, err = blurayLayer(b, Size(dev))
+		}
+		if err != nil {
+			err = fmt.Errorf("%s: read the layers: %w", dev, err)
+		}
+		return size, false, err
+	}
+	var s dvdStruct // all zero, that asks for the physical format of the first layer
+	if _, _, e := unix.Syscall(unix.SYS_IOCTL, uintptr(fd), dvdReadStruct, uintptr(unsafe.Pointer(&s))); e != 0 {
+		return 0, false, fmt.Errorf("%s: read the layers: %w", dev, e)
+	}
+	size, parallel, err = s.firstLayer(Size(dev))
+	if err != nil {
+		err = fmt.Errorf("%s: %w", dev, err)
+	}
+	return size, parallel, err
+}
+
+// DiscInformation returns what the drive has read about a Blu-ray.
+func DiscInformation(fd int) ([]byte, error) {
+	b := make([]byte, 4+4*informationUnit) // for up to 4 layers
+	// READ DISC STRUCTURE, for Blu-rays, disc information
+	a, err := Command(fd, false, []byte{0xAD, 1, 0, 0, 0, 0, 0, 0, byte(len(b) >> 8), byte(len(b)), 0, 0}, b, 30*time.Second)
+	if err == nil && a != (Answer{}) {
+		err = fmt.Errorf("no disc information: %+v", a)
+	}
+	return b, err
+}
+
+const informationUnit = 64
+
+// blurayLayer returns what is on the first of 2 layers. The format isn't public. This is
+// what a disc with 49.4 GB has told, see the test: a unit for each layer, with the
+// last sector of the data on the disc and the first and last one of the layer. As on
+// DVDs, the second layer continues with the inverted number. The disc must have as many
+// sectors as that gives, or it is not understood.
+func blurayLayer(b []byte, disc int64) (int64, error) {
+	var units [][]byte
+	for b = b[4:]; len(b) >= informationUnit && string(b[:2]) == "DI"; b = b[informationUnit:] {
+		units = append(units, b)
+	}
+	switch len(units) {
+	case 0:
+		return 0, errors.New("no disc information")
+	case 1:
+		return 0, nil
+	case 2:
+	default:
+		return 0, fmt.Errorf("%d layers are not supported", len(units))
+	}
+	number := func(unit, at int) int64 { return int64(binary.BigEndian.Uint32(units[unit][at:])) }
+	const last, from, to = 20, 24, 28
+	// The end is that of the last unit of 2 sectors
+	first := (number(0, to) | 1) - number(0, from) + 1
+	second := number(1, last) - number(1, from) + 1
+	if first <= 0 || second <= 0 || (first+second)*2048 != disc {
+		return 0, fmt.Errorf("%d and %d sectors on the layers don't fit to %d bytes", first, second, disc)
+	}
+	return first * 2048, nil
+}
+
+// dvdStruct is the union dvd_struct, as struct dvd_physical.
+type dvdStruct struct {
+	_        [2]uint8
+	_        [2]uint8
+	_        [2]uint8
+	layers   uint8 // type: 4 bits, whether the layers are opposite: 1 bit, their number - 1: 2 bits
+	_        [5]uint8
+	start    uint32 // sectors
+	end      uint32
+	endFirst uint32 // only if the layers are opposite
+	_        [2032]uint8
+}
+
+func (s dvdStruct) firstLayer(disc int64) (size int64, parallel bool, err error) {
+	if s.layers>>5&3 == 0 {
+		return 0, false, nil
+	}
+	end := s.endFirst
+	if parallel = s.layers>>4&1 == 0; parallel {
+		end = s.end
+	}
+	size = (int64(end) - int64(s.start) + 1) * 2048
+	// Opposite, the first layer has at least half. Allow for some padding.
+	if size <= 0 || size >= disc || !parallel && size < disc/100*49 {
+		return 0, false, fmt.Errorf("the drive says that %d of %d bytes are on the first layer", size, disc)
+	}
+	return size, parallel, nil
 }
 
 // Eject opens the tray. Desktops like to mount discs, so unmount if needed.

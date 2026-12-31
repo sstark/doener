@@ -22,8 +22,7 @@ type Step struct {
 	Titles []makemkv.Title    // if they are saved directly from the disc
 	Failed map[string][]int64 // offsets in files of the disc where an earlier attempt failed
 
-	Bluray   bool
-	DiscSize int64 // 0 if the drive isn't in use
+	spot.Disc // without a size if the drive isn't in use
 }
 
 // Observer draws the conclusions. It neither looks at files nor at the clock, so
@@ -125,7 +124,7 @@ func (o *Observer) ReadErrors(found []kernlog.ReadError) {
 	if o.DiscSize > 0 {
 		var rings []spot.Ring
 		for _, f := range found {
-			rings = append(rings, spot.Video(o.Bluray, o.DiscSize, f.Pos))
+			rings = append(rings, o.Video(f.Pos))
 		}
 		o.Rip.Where = spot.Describe(rings)
 	}

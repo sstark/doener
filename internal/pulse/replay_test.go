@@ -14,6 +14,7 @@ import (
 	"github.com/sstark/doener/internal/golden"
 	"github.com/sstark/doener/internal/kernlog"
 	"github.com/sstark/doener/internal/makemkv"
+	"github.com/sstark/doener/internal/spot"
 )
 
 // Replays recorded rips and compares what doener would have said, and when. A
@@ -21,7 +22,7 @@ import (
 // from journalctl -k -o json.
 func TestReplay(t *testing.T) {
 	for name, step := range map[string]Step{
-		"rip-261228": {What: "ripping", Total: 25.1e9, Bluray: true, DiscSize: 47661318144,
+		"rip-261228": {What: "ripping", Total: 25.1e9, Disc: spot.Disc{Bluray: true, DiscSize: 47661318144},
 			Titles: []makemkv.Title{{ID: 1, Bytes: 13.2e9, Segments: "3"}, {ID: 2, Bytes: 11.9e9, Segments: "4"}},
 			Failed: map[string][]int64{"/BDMV/STREAM/00003.m2ts": {2286612480}, "/BDMV/STREAM/00004.m2ts": {5869467648, 6059126784}}},
 	} {
