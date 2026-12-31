@@ -37,6 +37,7 @@ func (e *Engine) artwork(ctx context.Context, j *job.Job) {
 		if tvdb, err = e.ID.TMDB.TVDB(ctx, id.TMDBID); err == nil && tvdb != 0 {
 			art, err = e.Art.Show(ctx, tvdb, id.Season)
 		}
+	case id.Album != nil && id.Album.Audiobook: // the cover is enough
 	case id.Album != nil && id.Album.ArtistID != "" && id.Album.ArtistID != variousArtists:
 		art, _, err = e.Art.Artist(ctx, id.Album.ArtistID, id.Album.GroupID)
 	}

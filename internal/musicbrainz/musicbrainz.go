@@ -55,6 +55,8 @@ type Release struct {
 	Group          struct {
 		ID    string `json:"id"`
 		First string `json:"first-release-date"`
+		// e.g. Live, Audiobook, Audio drama
+		Secondary []string `json:"secondary-types"`
 	} `json:"release-group"`
 	Media []Medium `json:"media"`
 }

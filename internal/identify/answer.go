@@ -17,6 +17,7 @@ import (
 func Help(kind string) string {
 	const park = "  park                      leave the files alone for now\n"
 	const search = "  search <words>            look for something else\n"
+	const book = "  audiobook                 file it as an audiobook\n  music                     file it as music, not as an audiobook\n"
 	switch kind {
 	case job.AskExists:
 		return park
@@ -33,7 +34,7 @@ func Help(kind string) string {
 		return "  part <n>                  part of the movie\n" + search + "  movie <title> (<year>)    it's another movie\n" + park
 	case job.AskDisc:
 		return "  disc <n>                  number of the disc\n  search <artist album>     it's another album\n" +
-			"  album <artist> / <title> (<year>)   enter it by hand\n" + park
+			"  album <artist> / <title> (<year>)   enter it by hand\n" + book + park
 	case job.AskSeason:
 		return "  season <n>                season number (0 = specials)\n" + search + park
 	case job.AskEpisodes:
@@ -43,7 +44,7 @@ func Help(kind string) string {
 	case job.AskRelease:
 		return "  search <artist album>     search MusicBrainz\n" +
 			"  mb <release-id or URL>    a certain MusicBrainz release\n" +
-			"  album <artist> / <title> (<year>)   enter it by hand; add disc 1/2 to the title if there are several\n" + park
+			"  album <artist> / <title> (<year>)   enter it by hand; add disc 1/2 to the title if there are several\n" + book + park
 	}
 	return search + `  movie <title> (<year>)    enter it by hand
   tv <title> (<year>)       enter it by hand
@@ -106,6 +107,9 @@ func Parse(j *job.Job, text string) (job.Decision, error) {
 		return job.Decision{Park: true}, nil
 	case word == "search" && rest != "":
 		return job.Decision{Query: rest}, nil
+	case j.Kind == job.Music && (word == "audiobook" || word == "music") && rest == "":
+		book := word == "audiobook"
+		return job.Decision{Audiobook: &book}, nil
 	case j.Kind == job.Music && word == "mb":
 		if id := uuid.FindString(strings.ToLower(rest)); id != "" {
 			return job.Decision{Type: "music", ReleaseID: id}, nil
@@ -266,6 +270,11 @@ func Answer(s *job.Store, c config.Languages, id, text string) (*job.Job, error)
 			}
 		default:
 			j.State, j.Identity = job.Ripped, nil
+			for i := range j.Files {
+				if f := &j.Files[i]; j.Kind == job.Music && f.Dest == "" {
+					f.Encoded = false // new tags
+				}
+			}
 		}
 		return nil
 	})

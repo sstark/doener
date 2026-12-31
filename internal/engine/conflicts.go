@@ -144,7 +144,7 @@ func existsQuestion(j *job.Job, path string) *job.Question {
 
 // removeEmpty deletes dir and its parents up to the library, if empty.
 func removeEmpty(c config.Library, dir string) {
-	for dir != c.Movies && dir != c.Shows && dir != c.Music && len(dir) > 1 {
+	for dir != c.Movies && dir != c.Shows && dir != c.Music && dir != c.Audiobooks && len(dir) > 1 {
 		if os.Remove(dir) != nil {
 			return
 		}

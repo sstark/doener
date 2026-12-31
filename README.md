@@ -58,6 +58,7 @@ can read them with.
    [Keys](#keys). Without it you have to identify movies and shows by hand.
 5. **Look at these settings**, the defaults may not fit:
    - `[library]`: where movies, shows and music go. Create the directories yourself.
+     With `audiobooks`, [audiobooks](#audiobooks) get a directory of their own.
    - `staging_dir`: needs a lot of space, up to 100 GB for a UHD
    - `[languages]`: `usual` are the languages you want. With `only_usual = true`, other
      audio is removed, except the original language.
@@ -176,6 +177,20 @@ Audio CDs: MusicBrainz disc ID, CD-Text, GnuDB (only with your e-mail address), 
 
 CDs are always stored as FLAC. If a song is hidden before track 1, it becomes track 0. Not every
 drive can read it; then there is a warning.
+
+## Audiobooks
+
+Audiobooks on CD are filed as music, unless you set `audiobooks` in `[library]`. Then they, and
+audio dramas, go there as `Author/Title/1-01 - Track.flac`, which suits Audiobookshelf. The
+reader is in the COMPOSER tag, if known.
+
+doener recognizes them by their type in MusicBrainz. "Spokenword" stays music, because it is also
+used for poetry and speeches. If MusicBrainz doesn't know the disc, the genre in GnuDB and words
+like "Hörbuch", "unabridged" or "read by" in the title or artist decide. Further discs of a set
+follow the first one.
+
+If that was wrong, `doener undo <job>` and then `doener answer <job>` offer to file it as the other
+kind. You can also answer `audiobook` or `music` to any question about a CD.
 
 ## Checking episodes
 

@@ -195,7 +195,7 @@ func (e *Engine) wake(id *job.Identity) {
 		log.Print(err)
 	}
 	waiting := func(j *job.Job) bool {
-		return j.State == job.NeedsInput && j.Question != nil && j.Question.Kind == job.AskRelease && reflect.DeepEqual(j.Decision, job.Decision{}) &&
+		return j.State == job.NeedsInput && j.Question != nil && j.Question.Kind == job.AskRelease && reflect.DeepEqual(j.Decision, job.Decision{Audiobook: j.Decision.Audiobook}) &&
 			slices.ContainsFunc(j.Question.Choices, func(c job.Choice) bool { return c.Decision.ReleaseID == id.Album.ReleaseID })
 	}
 	for _, j := range jobs {
@@ -562,6 +562,9 @@ func tags(id *job.Identity, track int) []media.Tag {
 		{Name: "MUSICBRAINZ_TRACKID", Value: item.MBID}, {Name: "MUSICBRAINZ_ALBUMID", Value: a.ReleaseID},
 		{Name: "MUSICBRAINZ_RELEASEGROUPID", Value: a.GroupID}, {Name: "MUSICBRAINZ_ALBUMARTISTID", Value: a.ArtistID},
 	}
+	if a.Audiobook { // the reader is where Audiobookshelf looks for it
+		t = append(t, media.Tag{Name: "GENRE", Value: "Audiobook"}, media.Tag{Name: "COMPOSER", Value: a.Reader})
+	}
 	if id.Year > 0 {
 		t = append(t, media.Tag{Name: "ORIGINALYEAR", Value: strconv.Itoa(id.Year)})
 	}
@@ -619,6 +622,14 @@ func Undo(s *job.Store, c config.Library, id string) (*job.Job, error) {
 			kind = job.AskRelease
 		}
 		j.Question = &job.Question{Kind: kind, Text: text, Asked: time.Now()}
+		if j.Identity != nil && j.Identity.Album != nil && c.Audiobooks != "" {
+			again, book, label := j.Decision, !j.Identity.Album.Audiobook, "The same, but music"
+			if book {
+				label = "The same, but an audiobook"
+			}
+			again.Audiobook, again.Add, again.Park = &book, false, false
+			j.Question.Choices = []job.Choice{{Label: label, Decision: again}}
+		}
 		j.State, j.Identity, j.Decision, j.Error, j.Publish = job.NeedsInput, nil, job.Decision{}, "", false
 		j.Started, j.AskAll = false, false
 		j.Logf("taken back from the library")

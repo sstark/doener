@@ -134,6 +134,20 @@ func TestReport(t *testing.T) {
 		t.Error(out, files, err)
 	}
 
+	// Audiobooks only matter if they have a directory.
+	_, s := r.Open(t.Context(), "261231-0003")
+	s.Text(record.Disc, "{}")
+	s.Close()
+	cd := &job.Job{ID: "261231-0003", Kind: job.Music}
+	if out, _, _ := try(cd, ""); strings.Contains(out, "audiobook") {
+		t.Error(out)
+	}
+	c.Library.Audiobooks = dir
+	out, files, err = try(cd, "2\nyes\naudiobook\n")
+	if err != nil || !strings.Contains(out, "please enter") || !strings.Contains(files["summary.txt"], "Expected:  an audiobook\n") || !strings.Contains(files["expected.json"], `"audiobook": true`) {
+		t.Error(out, files, err)
+	}
+
 	// An old report stays.
 	n = 2
 	if err := (&app{config: c, out: io.Discard}).report(movie, dir+"/3.tar.gz", false); err == nil || !strings.Contains(err.Error(), "exists") {

@@ -146,3 +146,58 @@ func TestStrangeCD(t *testing.T) {
 		f.replay(r, Options{}, nil, "Audio CD")
 	}
 }
+
+// Whether it is an audiobook is decided again: by the genre, by what the user
+// says, and by the other discs, even if they are spelled in another way.
+func TestAudiobook(t *testing.T) {
+	genre := "Audiobook"
+	mux := http.NewServeMux()
+	mux.HandleFunc("/mb/", func(w http.ResponseWriter, _ *http.Request) { fmt.Fprint(w, `{"releases":[]}`) })
+	mux.HandleFunc("/cddb", func(w http.ResponseWriter, r *http.Request) {
+		if strings.HasPrefix(r.URL.Query().Get("cmd"), "cddb query") {
+			fmt.Fprint(w, "200 misc 12345678 Me / Mine\n")
+			return
+		}
+		fmt.Fprintf(w, "210 misc 12345678\nDTITLE=Me / Mine\nDGENRE=%s\n.\n", genre)
+	})
+	srv := httptest.NewServer(mux)
+	defer srv.Close()
+	f := setup(t, func(c *config.Config) {
+		c.MusicBrainz.URL, c.MusicBrainz.CoverArtURL = srv.URL+"/mb", srv.URL+"/caa"
+		c.GnuDB.URL, c.GnuDB.Email = srv.URL+"/cddb", "me@example.org"
+		c.Library.Audiobooks = c.Library.Music
+	})
+	cd := func(title string, d job.Decision) string {
+		t.Helper()
+		j := &job.Job{Kind: job.Music, State: job.Ripped, Decision: d, TOC: &job.TOC{First: 1, Last: 1, Leadout: 9000, Offsets: []int{150}, DiscID: "x"},
+			CDText: &job.CDText{Artist: "Me", Title: title, Titles: map[int]string{1: "A"}}, Files: []job.File{{Name: "track01.wav", Title: 1}}}
+		if err := f.e.Store.Create(j, f.c.StagingDir); err != nil {
+			t.Fatal(err)
+		}
+		if err := f.e.Process(t.Context()); err != nil {
+			t.Fatal(err)
+		}
+		return j.ID
+	}
+	one := cd("MINE (Disc 1)", job.Decision{})
+	genre = "Rock"
+	two := cd("Mine (Disc 2)", job.Decision{})
+	other := cd("Other", job.Decision{})
+	yes := true
+	told := cd("Told", job.Decision{Audiobook: &yes})
+	srv.Close()
+	book, music := triage.Expected{Problem: triage.Kind, Audiobook: true}, triage.Expected{Problem: triage.Kind}
+	const same = "now:       the same"
+	f.replay(f.report(one, book, false, nil), Options{}, nil, "(CD-Text), audiobook", same, "expected:  right")
+	f.replay(f.report(one, music, false, nil), Options{}, ErrWrong, same, "expected:  wrong")
+	f.replay(f.report(two, book, false, nil), Options{}, nil, "(CD-Text), audiobook", same, "expected:  right")
+	f.replay(f.report(other, music, false, nil), Options{}, nil, same, "expected:  right")
+	f.replay(f.report(other, book, false, nil), Options{}, ErrWrong, same, "expected:  wrong")
+	// The user's help proves nothing.
+	r := f.report(told, book, false, nil)
+	f.replay(r, Options{}, nil, "(CD-Text), audiobook", same)
+	var out bytes.Buffer
+	if err := Run(t.Context(), r, &out, Options{}); err != nil || strings.Contains(out.String(), "expected:") {
+		t.Error(err, out.String())
+	}
+}

@@ -59,12 +59,15 @@ type CD struct {
 }
 
 type Library struct {
-	Movies  string `toml:"movies"`
-	Shows   string `toml:"shows"`
-	Music   string `toml:"music"`
-	Movie   string `toml:"movie_name"`
-	Episode string `toml:"episode_name"`
-	Track   string `toml:"track_name"`
+	Movies string `toml:"movies"`
+	Shows  string `toml:"shows"`
+	Music  string `toml:"music"`
+	// Optional, "" = file them as music.
+	Audiobooks string `toml:"audiobooks"`
+	Movie      string `toml:"movie_name"`
+	Episode    string `toml:"episode_name"`
+	Track      string `toml:"track_name"`
+	Audiobook  string `toml:"audiobook_name"`
 
 	AutoPublish bool `toml:"auto_publish"`
 	MovieExtras bool `toml:"movie_extras"`
@@ -186,7 +189,7 @@ func Load(path string, explicit bool) (*Config, error) {
 		c.StagingDir = filepath.Join(xdg("XDG_DATA_HOME", ".local/share"), "doener", "staging")
 	}
 	for _, p := range []*string{&c.StateDir, &c.StagingDir, &c.Library.Movies, &c.Library.Shows,
-		&c.Library.Music, &c.Encode.OriginalDir, &c.TMDB.APIKeyFile, &c.Fanart.APIKeyFile, &c.MakeMKV.KeyFile,
+		&c.Library.Music, &c.Library.Audiobooks, &c.Encode.OriginalDir, &c.TMDB.APIKeyFile, &c.Fanart.APIKeyFile, &c.MakeMKV.KeyFile,
 		&c.AcoustID.UserKeyFile, &c.Jellyfin.APIKeyFile} {
 		if *p, err = expand(*p); err != nil {
 			return nil, err
@@ -201,7 +204,7 @@ func Load(path string, explicit bool) (*Config, error) {
 		}
 	}
 	for _, work := range []string{c.StateDir, c.StagingDir, c.Encode.OriginalDir} {
-		for _, lib := range []string{c.Library.Movies, c.Library.Shows, c.Library.Music} {
+		for _, lib := range []string{c.Library.Movies, c.Library.Shows, c.Library.Music, c.Library.Audiobooks} {
 			if work != "" && lib != "" && inside(work, lib) {
 				return nil, fmt.Errorf("config: %s is inside the library %s; doener must not work there", work, lib)
 			}

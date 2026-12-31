@@ -89,9 +89,13 @@ func Dest(c config.Library, j *job.Job, f job.File) (root, rel string, err error
 	switch item.Role {
 	case job.RoleTrack:
 		a := id.Album
-		rel, err = render(c.Track, trackName{Artist: Clean(item.Artist), AlbumArtist: Clean(a.Artist), Album: Clean(id.Title),
+		root, name := c.Music, c.Track
+		if a.Audiobook && c.Audiobooks != "" {
+			root, name = c.Audiobooks, c.Audiobook
+		}
+		rel, err = render(name, trackName{Artist: Clean(item.Artist), AlbumArtist: Clean(a.Artist), Album: Clean(id.Title),
 			Year: id.Year, Disc: a.Disc, Discs: a.Discs, Track: f.Title, Title: Clean(item.Title)})
-		return c.Music, rel + ".flac", err
+		return root, rel + ".flac", err
 	case job.RoleMain, job.RoleVersion:
 		rel, err = render(c.Movie, movieName{Clean(id.Title), id.Year, id.TMDBID})
 		if item.Title != "" {

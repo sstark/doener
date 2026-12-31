@@ -29,6 +29,9 @@ import (
 // Everything found on the way ends up as a choice if none of it is certain.
 func (x *Identifier) music(ctx context.Context, j *job.Job) (*job.Identity, *job.Question, error) {
 	d := j.Decision
+	if d.Audiobook != nil && *d.Audiobook && x.Config.Library.Audiobooks == "" {
+		return nil, ask(job.AskRelease, "There is no directory for audiobooks. Set audiobooks in [library] and answer \"audiobook\" again, or \"music\" to file it there."), nil
+	}
 	switch {
 	case d.ReleaseID != "":
 		id, q, err := x.album(ctx, j, d.ReleaseID, "your answer")
@@ -103,10 +106,14 @@ func (x *Identifier) music(ctx context.Context, j *job.Job) (*job.Identity, *job
 		}
 		return accept(*r, "CD-Text")
 	}
+	genre := ""
 	if x.GnuDB != nil {
 		t, err := x.GnuDB.Lookup(ctx, j.TOC)
 		if err != nil {
 			log.Printf("%s: %v", j.ID, err)
+		}
+		if t != nil {
+			genre = t.Genre
 		}
 		if r, err := byText(t, "GnuDB"); r != nil || err != nil {
 			if err != nil {
@@ -132,7 +139,9 @@ func (x *Identifier) music(ctx context.Context, j *job.Job) (*job.Identity, *job
 		candidates = append(hits, candidates...)
 	}
 	if complete(j.CDText, j.Files) {
-		id, q := x.textDisc(j, j.CDText, "CD-Text")
+		t := *j.CDText
+		t.Genre = genre
+		id, q := x.textDisc(j, &t, "CD-Text")
 		return id, q, nil
 	}
 
@@ -293,6 +302,9 @@ func (x *Identifier) releaseChoices(found []musicbrainz.Release) []job.Choice {
 		if r.Disambiguation != "" {
 			label += " [" + r.Disambiguation + "]"
 		}
+		if isBook(&r) {
+			label += " [audiobook]"
+		}
 		label += fmt.Sprintf(" (%s %s)", cmp.Or(r.Date, "????"), r.Country)
 		cover, album := x.MB.Thumbnails(r)
 		out = append(out, job.Choice{Label: label, Image: cover, AltImage: album, Decision: job.Decision{Type: "music", ReleaseID: r.ID}})
@@ -342,6 +354,8 @@ func (x *Identifier) album(ctx context.Context, j *job.Job, releaseID, source st
 		}
 		id.Items[f.Title] = item
 	}
+	author, by := creditedAuthor(r.Artist)
+	x.fileAsBook(j, id, isBook(r), author, by)
 	return id, nil, nil
 }
 

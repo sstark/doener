@@ -75,6 +75,12 @@ func services(t *testing.T) *httptest.Server {
 		"pregap":{"position":0,"title":"Psst","recording":{"id":"p"}},"tracks":[{"position":1,"title":"A"},{"position":2,"title":"B"}]}]}`
 	reply("/mb/release/secret", secret)
 	reply("/mb/discid/hidden", `{"id":"hidden","releases":[`+secret+`]}`)
+	for id, kind := range map[string]string{"book": "Audiobook", "drama": "Audio drama", "poems": "Spokenword"} {
+		body := fmt.Sprintf(`{"id":%q,"title":%[1]q,"artist-credit":[{"name":"Jane Doe","joinphrase":" read by "},{"name":"John Roe"}],
+			"release-group":{"id":"g-%[1]s","secondary-types":[%q]},"media":[{"position":1,"track-count":2,"tracks":[{"position":1,"title":"A"},{"position":2,"title":"B"}]}]}`, id, kind)
+		reply("/mb/release/"+id, body)
+		reply("/mb/discid/"+id, `{"id":"`+id+`","releases":[`+body+`]}`)
+	}
 	reply("/mb/discid/none", `{"releases":[]}`)
 	reply("/mb/discid/none2", `{"releases":[]}`)
 	reply("/mb/release", `{"releases":[]}`)
@@ -603,6 +609,73 @@ func TestMusic(t *testing.T) {
 	if got := title("music/Me/Mine/02 - Track 2.flac"); got != "TITLE=Track 2" {
 		t.Error(got)
 	}
+}
+
+func (f *fixture) books() {
+	f.e.Config.Library.Audiobooks = f.dir + "/books"
+	if err := os.Mkdir(f.dir+"/books", 0o755); err != nil {
+		f.Fatal(err)
+	}
+}
+
+func TestAudiobook(t *testing.T) {
+	f := setup(t)
+	f.cd("book", nil)
+	f.want(f.work(), job.Done)
+	f.exists("music/Jane Doe read by John Roe/book/01 - A.flac") // without a directory for them
+	f.books()
+	f.cd("drama", nil)
+	f.want(f.work(), job.Done)
+	f.exists("books/Jane Doe/drama/01 - A.flac")
+	out, _ := exec.Command("metaflac", "--show-tag=ARTIST", "--show-tag=ALBUMARTIST", "--show-tag=COMPOSER", "--show-tag=GENRE", f.dir+"/books/Jane Doe/drama/01 - A.flac").Output()
+	if string(out) != "ARTIST=Jane Doe\nALBUMARTIST=Jane Doe\nCOMPOSER=John Roe\nGENRE=Audiobook\n" {
+		t.Errorf("%s", out)
+	}
+	j := f.cd("poems", nil)
+	f.want(f.work(), job.Done)
+	f.exists("music/Jane Doe read by John Roe/poems/01 - A.flac")
+	undo := func() {
+		t.Helper()
+		if _, err := Undo(f.e.Store, f.e.Config.Library, j.ID); err != nil {
+			t.Fatal(err)
+		}
+	}
+	undo()
+	f.answer(j.ID, "1") // the same, but an audiobook
+	f.work()
+	f.want(f.get(j.ID), job.Done)
+	f.exists("books/Jane Doe/poems/02 - B.flac")
+	undo()
+	if exists(f.dir + "/books/Jane Doe/poems") {
+		t.Error("directory is left")
+	}
+	f.answer(j.ID, "music")
+	f.work()
+	f.want(f.get(j.ID), job.Done)
+	f.exists("music/Jane Doe read by John Roe/poems/02 - B.flac")
+	f.e.Config.Library.Audiobooks = ""
+	undo()
+	f.answer(j.ID, "audiobook")
+	f.work()
+	f.want(f.get(j.ID), job.NeedsInput)
+}
+
+func TestAudiobookSet(t *testing.T) {
+	f := setup(t)
+	f.books()
+	text := func(title string) *job.CDText {
+		return &job.CDText{Artist: "Me", Title: title, Titles: map[int]string{1: "A", 2: "B"}}
+	}
+	one := f.cd("none", text("Mine (Disc 1)")) // nothing tells what it is
+	f.want(f.work(), job.Done)
+	if _, err := Undo(f.e.Store, f.e.Config.Library, one.ID); err != nil {
+		t.Fatal(err)
+	}
+	f.answer(one.ID, "audiobook")
+	f.work()
+	f.cd("none2", text("Mine (Disc 2)")) // follows the first one
+	f.work()
+	f.exists("books/Me/Mine/1-01 - A.flac", "books/Me/Mine/2-01 - A.flac")
 }
 
 func TestManyLanguages(t *testing.T) {

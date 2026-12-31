@@ -107,13 +107,14 @@ func chooseMedium(j *job.Job, r *musicbrainz.Release) (*musicbrainz.Medium, *job
 // it asks, because the text doesn't tell them apart.
 func (x *Identifier) textDisc(j *job.Job, t *job.CDText, source string) (*job.Identity, *job.Question) {
 	id := textAlbum(j, t, source)
+	author, by := splitReader(t.Artist)
+	x.fileAsBook(j, id, soundsLikeBook(t), author, by)
 	if j.Decision.Disc > 0 {
 		return id, nil
 	}
 	used := map[int]bool{}
 	for _, o := range x.albums(j) {
-		if a := o.Identity.Album; a.ReleaseID == "" && fold(a.Artist, true) == fold(id.Album.Artist, true) &&
-			fold(o.Identity.Title, true) == fold(id.Title, true) {
+		if a := o.Identity.Album; a.ReleaseID == "" && AlbumName(a.Artist, o.Identity.Title) == AlbumName(id.Album.Artist, id.Title) {
 			used[a.Disc] = true
 		}
 	}

@@ -79,6 +79,12 @@ func TestJudge(t *testing.T) {
 		"other edition": {x: cd, entries: []line{auto(album("r2", "g1", "disc ID"), nil)}, whose: Intended, text: "edition"},
 		"disc ID":       {x: cd, entries: []line{auto(album("r2", "g2", "disc ID"), nil)}, whose: Database, text: "MusicBrainz has"},
 
+		"music by its type": {x: Expected{Problem: Kind, Audiobook: true}, entries: []line{auto(album("r1", "g1", "disc ID"), nil)}, whose: Database, text: "took it for music"},
+		"music by its text": {x: Expected{Problem: Kind, Audiobook: true}, entries: []line{auto(album("", "", "CD-Text"), nil)}, whose: Doener, text: "genre"},
+		"music like disc 1": {x: Expected{Problem: Kind, Audiobook: true}, entries: []line{{"job": files, "identity": album("", "", "CD-Text"),
+			"related": []*job.Job{{Identity: album("", "", "CD-Text")}}}}, whose: Intended, text: "another disc"},
+		"music is right": {x: Expected{Problem: Kind}, entries: []line{auto(album("", "", "CD-Text"), nil)}, whose: Unclear, text: "by itself"},
+
 		"dirty":     {x: Expected{Problem: Rip}, makemkv: `MSG:2003,0,3,"Error 'x' occurred while reading '/a' at offset '1'"` + "\n", whose: Disc, text: "1 messages"},
 		"license":   {x: Expected{Problem: Rip}, job: job.Job{Error: "MakeMKV registration or version has expired"}, whose: Disc},
 		"other rip": {x: Expected{Problem: Rip}, job: job.Job{Error: "bang"}, whose: Unclear, text: "bang"},

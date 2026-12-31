@@ -118,6 +118,8 @@ func parse(lines []string, first int) *job.CDText {
 			disc += v // long values continue on the next line
 		case k == "DYEAR":
 			r.Year, _ = strconv.Atoi(v)
+		case k == "DGENRE":
+			r.Genre += v
 		case m != nil:
 			n, _ := strconv.Atoi(m[1])
 			r.Titles[n+first] += v

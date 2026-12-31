@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -50,6 +51,9 @@ func (a *app) interview(j *job.Job) (x triage.Expected, err error) {
 		{triage.Encode, "encoding, tagging or filing failed"}, {triage.Other, "something else"}}
 	if j.Kind == job.Music {
 		kinds = append(kinds[:1], kinds[2:]...)
+		if a.config.Library.Audiobooks != "" { // otherwise everything is music
+			kinds = slices.Insert(kinds, 1, kind{triage.Kind, "right album, but audiobook and music were mixed up"})
+		}
 	}
 	for i, k := range kinds {
 		fmt.Fprintf(a.out, "  %d. %s\n", i+1, k.text)
@@ -67,6 +71,17 @@ func (a *app) interview(j *job.Job) (x triage.Expected, err error) {
 	switch x.Problem {
 	case triage.Title, triage.Asked:
 		err = a.askWork(j, id, &x)
+	case triage.Kind:
+		err = a.line("What is it really, audiobook or music? ", func(s string) error {
+			switch strings.ToLower(s) {
+			case "audiobook":
+				x.Audiobook = true
+			case "music":
+			default:
+				return errors.New(`please enter "audiobook" or "music"`)
+			}
+			return nil
+		})
 	case triage.Episodes:
 		if i := j.Identity; i != nil && i.Type == "tv" && i.TMDBID != 0 {
 			x.Type, x.TMDBID, x.Name, x.Season = "tv", i.TMDBID, i.Title, i.Season

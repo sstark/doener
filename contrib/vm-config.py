@@ -68,6 +68,8 @@ link("MakeMKV", os.path.expanduser("~/.MakeMKV"))
 library = config.get("library", {})
 for kind in ("movies", "shows", "music"):
     make_dir(os.path.expanduser(library.get(kind, f"~/doener/{kind}")))
+if books := library.get("audiobooks"):
+    make_dir(os.path.expanduser(books))
 if original := config.get("encode", {}).get("original_dir"):
     make_dir(os.path.expanduser(original))
 add("setup.sh", ("\n".join(setup) + "\n").encode())

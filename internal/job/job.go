@@ -149,6 +149,7 @@ type CDText struct {
 	Year    int            `json:"year,omitempty"`
 	Titles  map[int]string `json:"titles,omitempty"`  // by track number
 	Artists map[int]string `json:"artists,omitempty"` // if they differ
+	Genre   string         `json:"genre,omitempty"`   // only GnuDB has it
 }
 
 // Decision collects what the user (or a selected choice) has settled. The
@@ -170,7 +171,8 @@ type Decision struct {
 	Versions  []Version     `json:"versions,omitempty"`  // of a movie, to keep
 	Languages []string      `json:"languages,omitempty"` // of the audio, to keep
 	Park      bool          `json:"park,omitempty"`
-	Add       bool          `json:"add,omitempty"` // file it although something similar is there
+	Audiobook *bool         `json:"audiobook,omitempty"` // or music, nil = find out
+	Add       bool          `json:"add,omitempty"`       // file it although something similar is there
 }
 
 // Version is one cut of a movie.
@@ -185,8 +187,14 @@ const LeaveOut = -1
 // Merge applies a further answer. A new work invalidates season and episodes.
 func (d *Decision) Merge(n Decision) {
 	if n.Type != "" || n.TMDBID != 0 || n.ReleaseID != "" || n.Query != "" || n.Title != "" {
+		if n.Audiobook == nil { // is still true for another edition
+			n.Audiobook = d.Audiobook
+		}
 		*d = n
 		return
+	}
+	if n.Audiobook != nil {
+		d.Audiobook = n.Audiobook
 	}
 	d.Park = n.Park
 	d.Add = d.Add || n.Add
@@ -248,7 +256,9 @@ type Item struct {
 }
 
 type AlbumIdentity struct {
-	Artist    string `json:"artist"`
+	Artist    string `json:"artist"` // of an audiobook, the author
+	Audiobook bool   `json:"audiobook,omitempty"`
+	Reader    string `json:"reader,omitempty"`
 	Date      string `json:"date,omitempty"`
 	ReleaseID string `json:"release_id,omitempty"`
 	GroupID   string `json:"group_id,omitempty"`

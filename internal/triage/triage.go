@@ -28,6 +28,7 @@ const (
 	Title    = "wrong title"
 	Episodes = "wrong episodes"
 	Asked    = "not identified"
+	Kind     = "audiobook or music"
 	Rip      = "ripping failed"
 	Encode   = "encoding or filing failed"
 	Other    = "something else"
@@ -46,6 +47,9 @@ type Expected struct {
 	// The user didn't find it in the database, or doesn't know what it is.
 	NoEntry bool `json:"no_entry,omitempty"`
 	Unknown bool `json:"unknown,omitempty"`
+
+	// Only for Kind: what it should have been, otherwise music.
+	Audiobook bool `json:"audiobook,omitempty"`
 
 	Season   int           `json:"season,omitempty"`
 	Episodes map[int][]int `json:"episodes,omitempty"` // by title
@@ -86,6 +90,7 @@ type Finding struct {
 // entry is a line of record.Identify.
 type entry struct {
 	Job      *job.Job      `json:"job"`
+	Related  []*job.Job    `json:"related"`
 	Identity *job.Identity `json:"identity"`
 	Question *job.Question `json:"question"`
 	Error    string        `json:"error"`
@@ -108,6 +113,8 @@ func Judge(j *job.Job, dir string, x Expected) Finding {
 		f = e.title()
 	case Episodes:
 		f = e.episodes()
+	case Kind:
+		f = e.kind()
 	case Rip:
 		f = e.rip()
 	case Encode:
@@ -141,10 +148,13 @@ func (e evidence) automatic() *entry {
 
 // told reports whether a decision of the user already answers what x is about.
 func (x Expected) told(d job.Decision) bool {
-	if x.Problem == Episodes {
+	switch x.Problem {
+	case Episodes:
 		return d.Episodes != nil
+	case Kind:
+		return d.Audiobook != nil
 	}
-	return !reflect.DeepEqual(d, job.Decision{Add: d.Add})
+	return !reflect.DeepEqual(d, job.Decision{Add: d.Add, Audiobook: d.Audiobook})
 }
 
 // choice returns the index of the right answer to a question, or -1.
@@ -184,6 +194,11 @@ func (x Expected) Check(d job.Decision, id *job.Identity, q *job.Question) Verdi
 			return NoIdea
 		}
 		right = id != nil && id.Type == "tv" && (x.TMDBID == 0 || id.TMDBID == x.TMDBID) && id.Season == x.Season && sameEpisodes(itemEpisodes(id), x.Episodes)
+	case Kind:
+		if id == nil || id.Album == nil { // it has to know the album first
+			return NoIdea
+		}
+		right = id.Album.Audiobook == x.Audiobook
 	default:
 		return NoIdea
 	}
@@ -194,6 +209,36 @@ func (x Expected) Check(d job.Decision, id *job.Identity, q *job.Question) Verdi
 		return Offered
 	}
 	return Wrong
+}
+
+func kindName(book bool) string {
+	if book {
+		return "an audiobook"
+	}
+	return "music"
+}
+
+func (e evidence) kind() Finding {
+	n := e.automatic()
+	if n == nil || n.Identity == nil || n.Identity.Album == nil {
+		return Finding{Whose: Unclear, Why: "there is no recording of how doener has decided that by itself"}
+	}
+	id := n.Identity
+	a := id.Album
+	took := kindName(a.Audiobook)
+	if a.Audiobook == e.x.Audiobook {
+		return Finding{Whose: Unclear, Why: "by itself, doener took it for " + took + ", as the user expects"}
+	}
+	if slices.ContainsFunc(n.Related, func(o *job.Job) bool {
+		return o.Identity != nil && o.Identity.Album != nil && o.Identity.Album.Audiobook == a.Audiobook &&
+			(a.ReleaseID == "" || o.Identity.Album.ReleaseID == a.ReleaseID)
+	}) {
+		return Finding{Whose: Intended, Why: "it took it for " + took + " like another disc of the same album"}
+	}
+	if a.ReleaseID != "" {
+		return Finding{Whose: Database, Why: "it took it for " + took + " because of the type of the album in MusicBrainz"}
+	}
+	return Finding{Whose: Doener, Why: "it took it for " + took + " because of the genre, title and artist (" + id.Source + ")"}
 }
 
 func (e evidence) title() Finding {
@@ -469,9 +514,14 @@ func Summary(j *job.Job, x Expected, f Finding, version string) string {
 	now := string(j.State)
 	if j.Identity != nil {
 		now = fmt.Sprintf("%s (%s), %s", j.Name(), j.Identity.Source, j.State)
+		if a := j.Identity.Album; a != nil && a.Audiobook {
+			now += ", audiobook"
+		}
 	}
 	line("Now", now)
 	switch {
+	case x.Problem == Kind:
+		line("Expected", kindName(x.Audiobook))
 	case x.NoEntry:
 		line("Expected", "not in the database")
 	case x.work():

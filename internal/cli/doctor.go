@@ -63,6 +63,9 @@ func (a *app) doctor(ctx context.Context) error {
 	check("movies "+a.config.Library.Movies, library.CheckRoot(a.config.Library.Movies))
 	check("shows "+a.config.Library.Shows, library.CheckRoot(a.config.Library.Shows))
 	check("music "+a.config.Library.Music, library.CheckRoot(a.config.Library.Music))
+	if dir := a.config.Library.Audiobooks; dir != "" {
+		check("audiobooks "+dir, library.CheckRoot(dir))
+	}
 	key, err := a.config.TMDB.Key()
 	if err == nil && key == "" {
 		err = errors.New("missing; movies and shows have to be entered by hand")

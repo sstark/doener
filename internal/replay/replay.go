@@ -122,6 +122,9 @@ var jobID = regexp.MustCompile(`^\d{6}-\d{4}(-\d+)?$`)
 func (x *runner) engine(c *config.Config, tmp string, jobs []*job.Job) (*engine.Engine, error) {
 	c.StateDir, c.StagingDir = filepath.Join(tmp, "state"), filepath.Join(tmp, "staging")
 	c.Library.Movies, c.Library.Shows, c.Library.Music, c.Encode.OriginalDir = tmp, tmp, tmp, ""
+	if c.Library.Audiobooks != "" { // otherwise they are music
+		c.Library.Audiobooks = tmp
+	}
 	if x.Live != nil {
 		// Never the addresses in the report: they would get the keys of this computer.
 		l := x.Live
@@ -375,7 +378,11 @@ func result(id *job.Identity, q *job.Question, failure string) string {
 	}
 	var b strings.Builder
 	if id != nil {
-		fmt.Fprintf(&b, "%s (%s)\n", (&job.Job{Identity: id}).Name(), id.Source)
+		fmt.Fprintf(&b, "%s (%s)", (&job.Job{Identity: id}).Name(), id.Source)
+		if id.Album != nil && id.Album.Audiobook {
+			fmt.Fprint(&b, ", audiobook")
+		}
+		fmt.Fprintln(&b)
 		for _, t := range slices.Sorted(maps.Keys(id.Items)) {
 			item := id.Items[t]
 			if item.Role == job.RoleTrack {

@@ -72,6 +72,17 @@ func TestRelated(t *testing.T) {
 	if got := ids(related(self, nil, q, jobs)); got != "possible " {
 		t.Error(got)
 	}
+	album := func(id, artist, title string) *job.Job {
+		return &job.Job{ID: id, Identity: &job.Identity{Title: title, Album: &job.AlbumIdentity{Artist: artist}}}
+	}
+	albums := []*job.Job{album("one", "Jürgen", "MINE"), album("private", "Jürgen", "Yours"), album("two", "Juergen read by Me", "Mine")}
+	if got := ids(related(albums[2], albums[2].Identity, nil, albums)); got != "one " {
+		t.Error(got)
+	}
+	q = &job.Question{Choices: []job.Choice{{Decision: job.Decision{Tracks: &job.CDText{Artist: "Juergen", Title: "Mine (Disc 1)"}}}}}
+	if got := ids(related(albums[2], nil, q, albums)); got != "one " {
+		t.Error(got)
+	}
 	if len(jobs[0].Log) != 1 {
 		t.Error("the job itself was changed")
 	}

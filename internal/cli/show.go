@@ -16,6 +16,9 @@ func (a *app) show(j *job.Job) {
 	fmt.Fprintf(a.out, "%s  %s  %s\nlabel: %s  name: %s  type: %s\n", j.ID, j.State, j.Name(), j.Label, j.DiscName, j.DiscType)
 	if j.Identity != nil {
 		fmt.Fprintln(a.out, "known from:", j.Identity.Source)
+		if al := j.Identity.Album; al != nil && al.Audiobook {
+			fmt.Fprintln(a.out, "filed as: audiobook")
+		}
 	}
 	if j.Error != "" {
 		fmt.Fprintln(a.out, "error:", j.Error+nextTry(j, a.now()))
