@@ -96,8 +96,10 @@ api_key_file = ""
 [audiobookshelf]
 # Address of an Audiobookshelf server, e.g. "http://localhost:13378", that scans
 # all its libraries for books when an audiobook was published; only once for
-# several discs in a row. Empty = don't. It isn't needed if the server notices new
-# files by itself, which often doesn't work on network shares. The key is made in
+# several discs in a row. It also corrects the chapters if a book got another disc,
+# which the server doesn't do by itself. Empty = don't. Only needed for books on
+# several discs, or if the server doesn't notice new files by itself, which often
+# doesn't work on network shares. The key is made in
 # its settings under "API Keys" and must belong to an admin. Better keep it in a
 # file of its own. $AUDIOBOOKSHELF_API_KEY takes precedence.
 url = ""

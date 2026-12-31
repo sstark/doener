@@ -79,7 +79,7 @@ of them directly, mostly for `doener doctor`. Dependencies only point downwards.
 | `musicbrainz`, `gnudb`, `acoustid` | audio CDs |
 | `llm` | local AI (Ollama) |
 | `fanart` | artwork |
-| `jellyfin`, `audiobookshelf` | having these servers scan their libraries |
+| `jellyfin`, `audiobookshelf` | having these servers scan their libraries, and correcting the chapters of audiobooks |
 | **Helpers** | |
 | `record` | records the output of the tools and the answers of the services, for `doener report` |
 | `replay` | repeats from a report what doener did, for `doener replay` |
@@ -137,6 +137,33 @@ differs from the recorded one, and whether it is what the user expects.
 
 Whatever reads a file of the disc during identification needs a stand-in for the replay, like `Evidence` in
 `identify` and `Fingerprint` in `acoustid`. Requests have to use the context and the default transport.
+
+## Chapters in Audiobookshelf
+
+This is a workaround for [a bug in Audiobookshelf](https://github.com/audiobookshelf/audiobookshelf/issues/2127)
+and should be removed once that is fixed.
+
+When Audiobookshelf finds a book, it makes chapters from the files and saves them. When the book gets
+more files, it adds these, but what it has saved takes precedence over what it finds, so the chapters
+stay as they were. That happens whenever the discs of an audiobook are published one by one.
+
+It does make new chapters if none are saved. So after an audiobook was published, doener
+
+1. waits until no scan is running, because that could bring the old chapters back,
+2. looks for the book by the end of its path, as the server may see the library at another place, and
+   has it scanned if files are missing,
+3. compares the end of the last chapter with the length of the book, and does nothing if they match,
+4. otherwise deletes the chapters and has the book scanned again.
+
+Chapters edited by the user are lost if they don't match, i.e. when another disc is added. If the book
+doesn't show up within a minute while nothing is scanned, or the new chapters don't match either,
+there is an `error` event. What is still to be checked is not saved: when doener is stopped, it tries
+once more and then gives up. Without a server in the configuration, nothing can be done.
+
+`Refresh` in `audiobookshelf/chapters.go` does this, and `engine/chapters.go` calls it until it is
+done. To remove it, delete both files and `audiobookshelf/chapters_test.go`, and follow the TODOs that
+`grep -rn issues/2127` finds. Then remove this section, the paragraph in the README, and
+the sentence on chapters in `config/example.toml`.
 
 ## Where to start reading
 

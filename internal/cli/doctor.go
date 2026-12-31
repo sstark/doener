@@ -182,8 +182,11 @@ func unused(c *config.Config, now time.Time) (out []string) {
 	}
 	add(c.GnuDB.URL == "" || c.GnuDB.Email == "", "GnuDB: off; it knows further CDs, but gets to see your e-mail address (gnudb.email)")
 	add(c.Jellyfin.URL == "", "Jellyfin: no server; it can scan its libraries when a movie or episodes were published (jellyfin.url)")
-	add(c.Library.Audiobooks != "" && c.Audiobookshelf.URL == "", "Audiobookshelf: no server; it can scan its libraries when an audiobook was published, "+
-		"if it doesn't notice that by itself (audiobookshelf.url)")
+	// TODO: The part about chapters is only for a workaround. Just say that it can scan its
+	// libraries, if it doesn't notice new files by itself, once this is fixed:
+	// https://github.com/audiobookshelf/audiobookshelf/issues/2127
+	add(c.Library.Audiobooks != "" && c.Audiobookshelf.URL == "", "Audiobookshelf: no server; it keeps incomplete chapters if the discs of an audiobook are published one by one, "+
+		"unless doener can correct that; it can also scan its libraries (audiobookshelf.url)")
 	add(!media.HasOCR(), "tesseract: not found; check-episodes needs it or the AI, and is slower with only the AI")
 	if c.DesktopNotifications {
 		_, err := exec.LookPath("notify-send")

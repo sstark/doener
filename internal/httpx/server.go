@@ -1,7 +1,9 @@
 package httpx
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
 	"fmt"
 	"io"
 	"net/http"
@@ -26,9 +28,28 @@ func NewServer(url, authorization string) *Server {
 
 // Do sends a request without a body and returns the answer.
 func (s *Server) Do(ctx context.Context, method, path string) ([]byte, error) {
-	req, err := http.NewRequestWithContext(ctx, method, s.url+path, nil)
+	return s.send(ctx, method, path, nil)
+}
+
+// Post sends v as JSON and returns the answer.
+//
+// TODO: only needed for a workaround, so put send back into Do once this is fixed:
+// https://github.com/audiobookshelf/audiobookshelf/issues/2127
+func (s *Server) Post(ctx context.Context, path string, v any) ([]byte, error) {
+	body, err := json.Marshal(v)
 	if err != nil {
 		return nil, err
+	}
+	return s.send(ctx, http.MethodPost, path, body)
+}
+
+func (s *Server) send(ctx context.Context, method, path string, body []byte) ([]byte, error) {
+	req, err := http.NewRequestWithContext(ctx, method, s.url+path, bytes.NewReader(body))
+	if err != nil {
+		return nil, err
+	}
+	if body != nil {
+		req.Header.Set("Content-Type", "application/json")
 	}
 	req.Header.Set("Authorization", s.authorization)
 	req.Header.Set("User-Agent", UserAgent)

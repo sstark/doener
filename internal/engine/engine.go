@@ -37,6 +37,7 @@ type Engine struct {
 	Jellyfin            *jellyfin.Client       // nil = none
 	Audiobookshelf      *audiobookshelf.Client // nil = none
 	videosDue, booksDue bool                   // to be scanned, because something was published; only for the lane that publishes
+	shelved             []shelved              // audiobooks whose chapters have to be checked; the same. TODO: remove with https://github.com/audiobookshelf/audiobookshelf/issues/2127
 	alerts              chan string            // for the desktop
 	images              httpx.Client
 	Records             *record.Recorder // nil = off

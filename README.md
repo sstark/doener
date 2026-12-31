@@ -192,6 +192,12 @@ follow the first one.
 If that was wrong, `doener undo <job>` and then `doener answer <job>` offer to file it as the other
 kind. You can also answer `audiobook` or `music` to any question about a CD.
 
+If you use Audiobookshelf and want to publish the discs of a set one by one, [tell doener about the
+server](#audiobookshelf). Otherwise a book keeps only the chapters of the first disc, because of a
+[bug in Audiobookshelf](OVERVIEW.md#chapters-in-audiobookshelf). Without the server, set
+`auto_publish = false` and publish the book when all its discs are finished. If you edited the
+chapters, they are replaced when another disc is added.
+
 ## Checking episodes
 
 `doener check-episodes` tells whether the episodes in staging are really those they are filed as. It

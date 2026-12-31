@@ -74,6 +74,13 @@ func (e *Engine) drain(ctx context.Context) {
 		}
 	}
 	e.scan(ctx) // if it was cancelled before
+	// TODO: only a workaround, remove it once this is fixed:
+	// https://github.com/audiobookshelf/audiobookshelf/issues/2127
+	for len(e.shelved) > 0 && ctx.Err() == nil {
+		e.chapters(ctx)
+		sleep(ctx, e.poll)
+	}
+	e.chapters(ctx)
 }
 
 // step does one piece of work of a lane; false means nothing to do.
@@ -99,6 +106,7 @@ func (e *Engine) step(ctx context.Context, lane int) bool {
 	}
 	if lane == publishLane {
 		e.scan(ctx)
+		e.chapters(ctx) // TODO: remove with https://github.com/audiobookshelf/audiobookshelf/issues/2127
 	}
 	return false
 }
@@ -107,22 +115,28 @@ func (e *Engine) step(ctx context.Context, lane int) bool {
 // of several jobs, because every request makes Jellyfin start over.
 func (e *Engine) scan(ctx context.Context) {
 	ctx = context.WithoutCancel(ctx) // also if doener is being stopped: nobody would do it later
-	tell := func(due *bool, name string, scan func(context.Context) error) {
+	tell := func(due *bool, name string, scan func(context.Context) error) (ok bool) {
 		if !*due {
-			return
+			return true
 		}
 		*due = false
 		if err := scan(ctx); err != nil {
 			e.notify("error", "%s didn't scan the library: %v", name, err)
-			return
+			return false
 		}
 		log.Printf("%s scans the library", name)
+		return true
 	}
 	if e.Jellyfin != nil {
 		tell(&e.videosDue, "Jellyfin", e.Jellyfin.Scan)
 	}
 	if e.Audiobookshelf != nil {
-		tell(&e.booksDue, "Audiobookshelf", e.Audiobookshelf.Scan)
+		// TODO: The result of tell is only for a workaround. Just call it, and let it
+		// return nothing, once this is fixed:
+		// https://github.com/audiobookshelf/audiobookshelf/issues/2127
+		if !tell(&e.booksDue, "Audiobookshelf", e.Audiobookshelf.Scan) {
+			e.shelved = nil // it was reported, and asking on would only take time
+		}
 	}
 }
 
@@ -369,6 +383,7 @@ func (e *Engine) publish(ctx context.Context, j *job.Job) error {
 			e.videosDue = true
 		} else if a := j.Identity.Album; a != nil && a.Audiobook && e.Config.Library.Audiobooks != "" {
 			e.booksDue = true
+			e.shelve(j) // TODO: remove with https://github.com/audiobookshelf/audiobookshelf/issues/2127
 		}
 	}
 	return nil

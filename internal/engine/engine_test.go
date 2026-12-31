@@ -666,11 +666,30 @@ func TestScanKinds(t *testing.T) {
 	f := setup(t)
 	f.books()
 	var got []string
+	// TODO: only for the workaround in chapters.go; without it, every request can get
+	// the list of libraries: https://github.com/audiobookshelf/audiobookshelf/issues/2127
+	busy, end := 1, 60 // the chapters are of the first file only, until they are deleted
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Method == http.MethodPost {
 			got = append(got, r.URL.Path)
 		}
-		fmt.Fprint(w, `{"libraries":[{"id":"b","mediaType":"book"},{"id":"p","mediaType":"podcast"}]}`)
+		switch r.URL.Path {
+		case "/api/tasks":
+			if busy--; busy >= 0 {
+				fmt.Fprint(w, `{"tasks":[{"action":"library-scan"}]}`)
+				return
+			}
+			fmt.Fprint(w, `{"tasks":[]}`)
+		case "/api/libraries/b/items":
+			fmt.Fprint(w, `{"results":[{"id":"1","path":"/audiobooks/Jane Doe/drama"}]}`)
+		case "/api/items/1/chapters":
+			end = 120
+		case "/api/items/1":
+			fmt.Fprintf(w, `{"id":"1","media":{"duration":120,"chapters":[{"end":%d}],"audioFiles":[
+				{"metadata":{"path":"/audiobooks/Jane Doe/drama/01 - A.flac"}},{"metadata":{"path":"/audiobooks/Jane Doe/drama/02 - B.flac"}}]}}`, end)
+		default:
+			fmt.Fprint(w, `{"libraries":[{"id":"b","mediaType":"book"},{"id":"p","mediaType":"podcast"}]}`)
+		}
 	}))
 	defer srv.Close()
 	var err error
@@ -691,7 +710,7 @@ func TestScanKinds(t *testing.T) {
 	f.cd("poems", nil)
 	check("music")
 	f.cd("drama", nil)
-	check("audiobook", "/api/libraries/b/scan")
+	check("audiobook", "/api/libraries/b/scan", "/api/items/1/chapters", "/api/items/1/scan") // TODO: only the first one after https://github.com/audiobookshelf/audiobookshelf/issues/2127
 	f.disc("DUNE", 40)
 	f.rip()
 	check("movie", "/Library/Refresh")
