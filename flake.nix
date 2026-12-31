@@ -26,11 +26,21 @@
             devShells = forAll (pkgs: {
                 default = pkgs.mkShell {
                     packages = with pkgs; [
+                        # HandBrake loads the NVIDIA driver at runtime and doesn't look in
+                        # /run/opengl-driver itself. Without it the nvenc encoders are missing.
+                        (symlinkJoin {
+                            name = "handbrake-nvenc";
+                            paths = [ handbrake ];
+                            nativeBuildInputs = [ makeWrapper ];
+                            postBuild = ''
+                                wrapProgram $out/bin/HandBrakeCLI \
+                                    --suffix LD_LIBRARY_PATH : /run/opengl-driver/lib
+                            '';
+                        })
                         go
                         gopls
                         ffmpeg
                         flac
-                        handbrake
                         cdparanoia
                         chromaprint
                         (tesseract.override { enableLanguages = [ "eng" ]; })
