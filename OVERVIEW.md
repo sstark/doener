@@ -79,6 +79,7 @@ of them directly, mostly for `doener doctor`. Dependencies only point downwards.
 | `fanart`, `jellyfin` | artwork; having Jellyfin scan its libraries |
 | **Helpers** | |
 | `record` | records the output of the tools and the answers of the services, for `doener report` |
+| `replay` | repeats from a report what doener did, for `doener replay` |
 | `triage` | guesses from a recording where the cause of a problem is |
 | `httpx` | HTTP with retries, for most of the services |
 | `termimg` | pictures in the terminal |
@@ -115,6 +116,24 @@ recording; a new setting with a secret has to be added to `config/public.go`. `c
 is not recorded.
 
 In a report, `summary.txt` has the guess of `triage`, and `expected.json` what the user says is right.
+
+`doener replay <report>` repeats what can be repeated without the disc, with the code as it is now:
+selecting the titles, every identification, and the comments on the rip. It shows where the result
+differs from the recorded one, and whether it is what the user expects.
+
+- The services are not asked; `record.WithAnswers` answers their requests from the recording. If the
+  code asks something new, the replay stops there. `--live` asks the real services, with your keys
+  and only at the addresses in your own configuration.
+- It fails unless the result is what the user expects, so it can test a fix, also with
+  `jj bisect` or for several reports at once. If doener asks and the right answer is among the
+  choices, that is good enough, unless the complaint was that it asked.
+- Without subtitles in the report, the AI isn't really asked the same. Its answers are then taken
+  in the recorded order.
+- `-v` shows the log.
+- Not repeated: anything that needs the video or audio, such as encoding, and `check-episodes`.
+
+Whatever reads a file of the disc during identification needs a stand-in for the replay, like `Evidence` in
+`identify` and `Fingerprint` in `acoustid`. Requests have to use the context and the default transport.
 
 ## Where to start reading
 

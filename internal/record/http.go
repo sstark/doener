@@ -59,15 +59,15 @@ func WithPrivate(ctx context.Context, body []byte, response bool) context.Contex
 	return context.WithValue(ctx, privateKey{}, privacy{body, response})
 }
 
-// Query parameters with keys, or with the e-mail address (GnuDB).
-var secretParams = []string{"api_key", "client_key", "hello"}
+// SecretParams are query parameters with keys, or with the e-mail address (GnuDB).
+var SecretParams = []string{"api_key", "client_key", "hello"}
 
 func shownURL(u *url.URL) string {
 	c := *u
 	c.User = nil
 	q := c.Query()
 	changed := false
-	for _, p := range secretParams {
+	for _, p := range SecretParams {
 		if q.Has(p) {
 			q.Set(p, "removed")
 			changed = true
@@ -80,8 +80,8 @@ func shownURL(u *url.URL) string {
 }
 
 func (t *transport) RoundTrip(req *http.Request) (*http.Response, error) {
-	s := From(req.Context())
-	if s == nil {
+	s, answers := From(req.Context()), answersOf(req.Context())
+	if s == nil && answers == nil {
 		return t.next.RoundTrip(req)
 	}
 	start := time.Now()
@@ -95,6 +95,17 @@ func (t *transport) RoundTrip(req *http.Request) (*http.Response, error) {
 			b, _ := io.ReadAll(body)
 			body.Close()
 			x.Body = string(b)
+		}
+	}
+	if answers != nil {
+		if a, err := answers(x); a != nil || err != nil {
+			if req.Body != nil {
+				req.Body.Close()
+			}
+			if err != nil {
+				return nil, err
+			}
+			return a.response(req)
 		}
 	}
 	resp, err := t.next.RoundTrip(req)

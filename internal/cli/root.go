@@ -89,6 +89,7 @@ func rootCommand() *cobra.Command {
 	b.addAnswer()
 	b.addShow()
 	b.addReport()
+	b.addReplay()
 	b.addCheckEpisodes()
 	b.addPublish()
 	b.addRetry()

@@ -322,6 +322,17 @@ func problemError(what string, problems []string, err error) error {
 	return errors.New(msg)
 }
 
+// ParseInfo reads what makemkvcon has said about a disc.
+func ParseInfo(lines []string) *Disc {
+	d := &Disc{}
+	for _, l := range lines {
+		if kind, rest, ok := strings.Cut(l, ":"); ok {
+			d.set(kind, splitFields(rest))
+		}
+	}
+	return d
+}
+
 // Info scans the disc. source is e.g. dev:/dev/sr0.
 func (c *Client) Info(ctx context.Context, source string) (*Disc, error) {
 	d := &Disc{}

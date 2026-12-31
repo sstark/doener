@@ -54,6 +54,7 @@ func (e *Engine) follow(w watched) (mkv *makemkv.Client, stop func()) {
 		for {
 			select {
 			case <-ctx.Done():
+				w.rec.Add(record.Pulse, map[string]any{"end": true})
 				return
 			case <-time.After(5 * time.Second):
 			}

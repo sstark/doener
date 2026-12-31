@@ -115,6 +115,11 @@ func Read[T any](dir, name string) (out []T) {
 	if strings.HasSuffix(name, ".gz") {
 		b = unzip(b)
 	}
+	return Decode[T](b)
+}
+
+// Decode does the same with the content of a file.
+func Decode[T any](b []byte) (out []T) {
 	for line := range bytes.Lines(b) {
 		var v T
 		if json.Unmarshal(line, &v) == nil {

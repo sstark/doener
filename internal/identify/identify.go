@@ -32,6 +32,8 @@ type Identifier struct {
 	Discs    *discdb.Client   // nil = disabled
 	Cuts     *wikidata.Client // nil = disabled
 	AI       *llm.Client      // nil = disabled
+	// Evidence replaces the look into the files, for a replay without them.
+	Evidence func(ctx context.Context, name string) (dialogue string, pictures [][]byte)
 }
 
 // New sets up the services that are configured.
@@ -94,6 +96,9 @@ const lines = 120
 // evidence collects what the AI can judge a title by: dialogue if there are
 // subtitles, otherwise pictures. Both may be empty.
 func (x *Identifier) evidence(ctx context.Context, j *job.Job, name string) (dialogue string, pictures [][]byte) {
+	if x.Evidence != nil {
+		return x.Evidence(ctx, name)
+	}
 	defer func() {
 		record.From(ctx).Add(record.Evidence, map[string]any{"file": name, "characters": len(dialogue), "pictures": len(pictures),
 			"private": map[string]string{"dialogue": dialogue}})

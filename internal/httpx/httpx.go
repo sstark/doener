@@ -13,6 +13,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/sstark/doener/internal/record"
 	"github.com/sstark/doener/internal/version"
 )
 
@@ -35,10 +36,8 @@ func (c *Client) wait(ctx context.Context) error {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if d := time.Until(c.last.Add(c.Interval)); d > 0 {
-		select {
-		case <-time.After(d):
-		case <-ctx.Done():
-			return ctx.Err()
+		if err := record.Sleep(ctx, d); err != nil {
+			return err
 		}
 	}
 	c.last = time.Now()
@@ -55,10 +54,8 @@ func (c *Client) Get(ctx context.Context, url string, header http.Header) ([]byt
 			// 2, 4, 8, 16 seconds and a bit. MusicBrainz' limit starts anew with
 			// every second and is used up before its end, so after whole
 			// seconds each attempt would meet the same exhausted part.
-			select {
-			case <-time.After(time.Second<<try + 350*time.Millisecond):
-			case <-ctx.Done():
-				return nil, ctx.Err()
+			if err := record.Sleep(ctx, time.Second<<try+350*time.Millisecond); err != nil {
+				return nil, err
 			}
 		}
 		if err := c.wait(ctx); err != nil {

@@ -12,6 +12,9 @@ import (
 // Public returns the settings as TOML, without what is nobody's business.
 func (c *Config) Public() string {
 	p := *c
+	if key, err := c.TMDB.Key(); err == nil { // it may be in a file or in the environment
+		p.TMDB.APIKey = key
+	}
 	for _, s := range []*string{&p.TMDB.APIKey, &p.Fanart.APIKey, &p.Jellyfin.APIKey, &p.Jellyfin.URL, &p.GnuDB.Email} {
 		if *s != "" {
 			*s = "<removed>"
@@ -60,4 +63,24 @@ func (c *Config) Redactions() (pairs []string) {
 		hide(home, "~")
 	}
 	return pairs
+}
+
+// FromPublic reads what Public has written, perhaps by another version of doener. It
+// is only for a replay: whatever would run a program, reach a private server or
+// needs a file of that computer is removed.
+func FromPublic(text string) (*Config, error) {
+	var c Config
+	if _, err := toml.Decode(Example, &c); err != nil {
+		return nil, err
+	}
+	if _, err := toml.Decode(text, &c); err != nil {
+		return nil, err
+	}
+	c.Record, c.DesktopNotifications, c.NotifyCommand = false, false, nil
+	c.Jellyfin, c.Fanart = Jellyfin{}, Fanart{}
+	c.TMDB.APIKeyFile, c.AcoustID.UserKeyFile, c.MakeMKV.KeyFile = "", "", ""
+	if c.GnuDB.Email != "" {
+		c.GnuDB.Email = "removed@example.org"
+	}
+	return &c, nil
 }

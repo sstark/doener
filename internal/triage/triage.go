@@ -124,12 +124,12 @@ func Judge(j *job.Job, dir string, x Expected) Finding {
 
 // automatic returns the last identification that was not told what it is. One
 // that failed, e.g. without network, only counts if there is no other.
-func (e evidence) automatic(told func(job.Decision) bool) *entry {
+func (e evidence) automatic() *entry {
 	var failed *entry
 	for i := range slices.Backward(e.entries) {
 		n := &e.entries[i]
 		switch {
-		case n.Job == nil || told(n.Job.Decision):
+		case n.Job == nil || e.x.told(n.Job.Decision):
 		case n.Error == "":
 			return n
 		case failed == nil:
@@ -139,8 +139,65 @@ func (e evidence) automatic(told func(job.Decision) bool) *entry {
 	return failed
 }
 
+// told reports whether a decision of the user already answers what x is about.
+func (x Expected) told(d job.Decision) bool {
+	if x.Problem == Episodes {
+		return d.Episodes != nil
+	}
+	return !reflect.DeepEqual(d, job.Decision{Add: d.Add})
+}
+
+// choice returns the index of the right answer to a question, or -1.
+func (x Expected) choice(q *job.Question) int {
+	return slices.IndexFunc(q.Choices, func(c job.Choice) bool {
+		if x.Problem == Episodes {
+			return len(x.Episodes) > 0 && sameEpisodes(c.Decision.Episodes, x.Episodes)
+		}
+		return x.TMDBID != 0 && c.Decision.TMDBID == x.TMDBID && c.Decision.Type == x.Type || x.Release != "" && c.Decision.ReleaseID == x.Release
+	})
+}
+
+// Verdict is how a result compares with what the user expects.
+type Verdict string
+
+const (
+	Right   Verdict = "right"
+	Offered Verdict = "it asks, and the right answer is among the choices"
+	Wrong   Verdict = "wrong"
+	NoIdea  Verdict = "" // the user didn't say, or has already told doener
+)
+
+// Check compares the result for a job with what is expected.
+func (x Expected) Check(d job.Decision, id *job.Identity, q *job.Question) Verdict {
+	if x.told(d) || x.Unknown {
+		return NoIdea
+	}
+	right := false
+	switch x.Problem {
+	case Title, Asked:
+		if !x.NoEntry && !x.work() {
+			return NoIdea
+		}
+		right = x.NoEntry && id == nil || id != nil && !x.NoEntry && x.same(id)
+	case Episodes:
+		if len(x.Episodes) == 0 {
+			return NoIdea
+		}
+		right = id != nil && id.Type == "tv" && (x.TMDBID == 0 || id.TMDBID == x.TMDBID) && id.Season == x.Season && sameEpisodes(itemEpisodes(id), x.Episodes)
+	default:
+		return NoIdea
+	}
+	switch {
+	case right:
+		return Right
+	case q != nil && x.choice(q) >= 0:
+		return Offered
+	}
+	return Wrong
+}
+
 func (e evidence) title() Finding {
-	n := e.automatic(func(d job.Decision) bool { return !reflect.DeepEqual(d, job.Decision{Add: d.Add}) })
+	n := e.automatic()
 	x := e.x
 	switch {
 	case n == nil:
@@ -159,7 +216,7 @@ func (e evidence) title() Finding {
 		return Finding{Whose: Unclear, Why: "the user doesn't know the right entry"}
 	}
 	if id := n.Identity; id != nil {
-		if e.same(id) {
+		if x.same(id) {
 			return Finding{Whose: Unclear, Why: "by itself, doener came to what the user expects: " + name(id) + " (" + id.Source + ")"}
 		}
 		if id.Album != nil && x.Group != "" && id.Album.GroupID == x.Group {
@@ -173,17 +230,14 @@ func (e evidence) title() Finding {
 		return Finding{Whose: Doener, Why: fmt.Sprintf("it took the disc for %s (%s); %s", name(id), id.Source, e.searched())}
 	}
 	if q := n.Question; q != nil {
-		for i, c := range q.Choices {
-			if x.TMDBID != 0 && c.Decision.TMDBID == x.TMDBID && c.Decision.Type == x.Type || x.Release != "" && c.Decision.ReleaseID == x.Release {
-				return Finding{Whose: Intended, Why: fmt.Sprintf("the right answer was number %d of %d", i+1, len(q.Choices))}
-			}
+		if i := x.choice(q); i >= 0 {
+			return Finding{Whose: Intended, Why: fmt.Sprintf("the right answer was number %d of %d", i+1, len(q.Choices))}
 		}
 	}
 	return Finding{Whose: Doener, Why: "it asked, but the right answer was not among the choices; " + e.searched()}
 }
 
-func (e evidence) same(id *job.Identity) bool {
-	x := e.x
+func (x Expected) same(id *job.Identity) bool {
 	if id.Album != nil {
 		return x.Release != "" && id.Album.ReleaseID == x.Release || x.Release == "" && x.Group != "" && id.Album.GroupID == x.Group
 	}
@@ -247,7 +301,7 @@ func (e evidence) searched() string {
 }
 
 func (e evidence) episodes() Finding {
-	n := e.automatic(func(d job.Decision) bool { return d.Episodes != nil })
+	n := e.automatic()
 	x := e.x
 	switch {
 	case n == nil:
@@ -273,10 +327,8 @@ func (e evidence) episodes() Finding {
 		return Finding{Whose: Doener, Why: fmt.Sprintf("it decided for season %d, %s (%s)", id.Season, cmp.Or(id.Episodes(), "no episodes"), id.Source), Notes: notes}
 	}
 	if q := n.Question; q != nil && q.Kind == job.AskEpisodes {
-		for i, c := range q.Choices {
-			if sameEpisodes(c.Decision.Episodes, x.Episodes) {
-				return Finding{Whose: Intended, Why: fmt.Sprintf("the right answer was number %d of %d", i+1, len(q.Choices)), Notes: notes}
-			}
+		if i := x.choice(q); i >= 0 {
+			return Finding{Whose: Intended, Why: fmt.Sprintf("the right answer was number %d of %d", i+1, len(q.Choices)), Notes: notes}
 		}
 		return Finding{Whose: Doener, Why: "it asked, but its proposals were wrong", Notes: notes}
 	}

@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/sstark/doener/internal/httpx"
+	"github.com/sstark/doener/internal/record"
 )
 
 type Client struct{ URL string }
@@ -114,10 +115,8 @@ var pause = 5 * time.Second
 func (c *Client) query(ctx context.Context, where string) (items []item, err error) {
 	for try := range 3 {
 		if try > 0 {
-			select {
-			case <-time.After(pause << try): // 10, 20 seconds
-			case <-ctx.Done():
-				return nil, ctx.Err()
+			if err := record.Sleep(ctx, pause<<try); err != nil { // 10, 20 seconds
+				return nil, err
 			}
 		}
 		if items, err = c.queryOnce(ctx, where); err == nil || ctx.Err() != nil {

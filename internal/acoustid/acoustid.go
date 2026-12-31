@@ -8,11 +8,13 @@ import (
 	"net/http"
 	"net/url"
 	"os/exec"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"time"
 
 	"github.com/sstark/doener/internal/httpx"
+	"github.com/sstark/doener/internal/record"
 )
 
 // appKey identifies doener, not its user, and is not a secret.
@@ -22,22 +24,40 @@ const appKey = "sDXw14aeFd"
 type Client struct {
 	URL     string
 	UserKey string // required from 2027 on
+	// Fingerprint listens to a file, nil = with fpcalc.
+	Fingerprint func(ctx context.Context, path string) (Fingerprint, error)
+}
+
+// Fingerprint is what a track sounds like.
+type Fingerprint struct {
+	Duration    float64 `json:"duration"`
+	Fingerprint string  `json:"fingerprint"`
+}
+
+func fpcalc(ctx context.Context, path string) (fp Fingerprint, err error) {
+	out, err := exec.CommandContext(ctx, "fpcalc", "-json", path).Output()
+	if err != nil {
+		record.From(ctx).Add(record.Evidence, map[string]any{"file": filepath.Base(path), "sound": fp, "error": err.Error()})
+		return fp, fmt.Errorf("fpcalc: %w", err)
+	}
+	if err := json.Unmarshal(out, &fp); err != nil {
+		return fp, fmt.Errorf("fpcalc: %w", err)
+	}
+	record.From(ctx).Add(record.Evidence, map[string]any{"file": filepath.Base(path), "sound": fp})
+	return fp, nil
 }
 
 // Lookup returns the MusicBrainz recordings that sound like the file.
 func (c *Client) Lookup(ctx context.Context, path string) ([]string, error) {
 	ctx, cancel := context.WithTimeout(ctx, 2*time.Minute)
 	defer cancel()
-	out, err := exec.CommandContext(ctx, "fpcalc", "-json", path).Output()
+	listen := c.Fingerprint
+	if listen == nil {
+		listen = fpcalc
+	}
+	fp, err := listen(ctx, path)
 	if err != nil {
-		return nil, fmt.Errorf("fpcalc: %w", err)
-	}
-	var fp struct {
-		Duration    float64 `json:"duration"`
-		Fingerprint string  `json:"fingerprint"`
-	}
-	if err := json.Unmarshal(out, &fp); err != nil {
-		return nil, fmt.Errorf("fpcalc: %w", err)
+		return nil, err
 	}
 	form := url.Values{"format": {"json"}, "meta": {"recordingids"},
 		"duration": {strconv.Itoa(int(fp.Duration))}, "fingerprint": {fp.Fingerprint}}

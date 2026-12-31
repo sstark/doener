@@ -131,24 +131,11 @@ func (e *Engine) ripVideo(ctx context.Context, dev string) error {
 		return nil
 	}
 	most := e.Config.MakeMKV.MaxPermutations
-	var right []int
-	reason := ""
-	shuffled := disc.Shuffled()
-	if most > 0 && shuffled > most && earlier == nil {
-		log.Printf("%s has %d playlists with the same scenes in different order, asking TheDiscDB which one is right", cmp.Or(disc.Name, disc.Label), shuffled)
-		if right, reason = e.rightTitles(ctx, disc); ctx.Err() != nil {
-			return ctx.Err()
-		}
+	choice, err := e.Select(ctx, disc, earlier)
+	if err != nil {
+		return err
 	}
-	selected, guessed := disc.Select(most, right)
-	var extras, mixed []int
-	if earlier != nil {
-		if selected = earlier.LeftOut; earlier.Refetch {
-			selected = earlier.Missing()
-		}
-	} else if !e.Config.Library.MovieExtras {
-		selected, extras, mixed = withoutExtras(disc, selected)
-	}
+	selected, extras, mixed, guessed, reason := choice.Selected, choice.Extras, choice.Mixed, choice.Guessed, choice.Reason
 	var wanted []makemkv.Title
 	var size int64
 	for _, t := range disc.Titles {
@@ -168,8 +155,7 @@ func (e *Engine) ripVideo(ctx context.Context, dev string) error {
 		backup = ""
 	}
 	free, _ := e.free()
-	rec.Add(record.Disc, map[string]any{"bytes": discSize, "free": free, "selected": selected, "right": right, "guessed": guessed,
-		"extras": extras, "mixed": mixed, "copy_first": backup != "", "earlier": earlier})
+	rec.Add(record.Disc, DiscRecord{Bytes: discSize, Free: free, CopyFirst: backup != "", Earlier: earlier, Selection: choice})
 	if !e.waitForSpace(ctx, dev, size) {
 		return cmp.Or(ctx.Err(), errRemoved)
 	}
@@ -357,6 +343,46 @@ func titleOf(warning string) int {
 	n := -1
 	_, _ = fmt.Sscanf(warning, "title %d", &n)
 	return n
+}
+
+// Selection is which titles of a disc are worth ripping.
+type Selection struct {
+	Selected []int  `json:"selected"` // nil = all
+	Extras   []int  `json:"extras,omitempty"`
+	Mixed    []int  `json:"mixed,omitempty"`   // the movie with extras cut in
+	Guessed  int    `json:"guessed,omitempty"` // of how many playlists only some were taken, without knowing which is right
+	Reason   string `json:"reason,omitempty"`  // why it isn't known
+}
+
+// DiscRecord is a line of record.Disc about a DVD or Blu-ray.
+type DiscRecord struct {
+	Bytes     int64    `json:"bytes"`
+	Free      int64    `json:"free"`
+	CopyFirst bool     `json:"copy_first"`
+	Earlier   *job.Job `json:"earlier,omitempty"`
+	Selection
+}
+
+// Select decides which titles are ripped. earlier is a job that wants more of the
+// disc, or nil. Only a cancelled context is an error.
+func (e *Engine) Select(ctx context.Context, disc *makemkv.Disc, earlier *job.Job) (s Selection, err error) {
+	most := e.Config.MakeMKV.MaxPermutations
+	var right []int
+	if shuffled := disc.Shuffled(); most > 0 && shuffled > most && earlier == nil {
+		log.Printf("%s has %d playlists with the same scenes in different order, asking TheDiscDB which one is right", cmp.Or(disc.Name, disc.Label), shuffled)
+		if right, s.Reason = e.rightTitles(ctx, disc); ctx.Err() != nil {
+			return s, ctx.Err()
+		}
+	}
+	s.Selected, s.Guessed = disc.Select(most, right)
+	if earlier != nil {
+		if s.Selected = earlier.LeftOut; earlier.Refetch {
+			s.Selected = earlier.Missing()
+		}
+	} else if !e.Config.Library.MovieExtras {
+		s.Selected, s.Extras, s.Mixed = withoutExtras(disc, s.Selected)
+	}
+	return s, nil
 }
 
 // rightTitles asks TheDiscDB which titles are real, on a disc with many fake

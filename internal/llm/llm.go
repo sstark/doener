@@ -52,7 +52,7 @@ func (c *Client) chat(ctx context.Context, prompt string, images [][]byte, schem
 	if err != nil {
 		return err
 	}
-	if record.From(ctx) != nil {
+	if record.Wanted(ctx) {
 		if len(images) > 0 { // their hashes are enough
 			var hashes []string
 			for _, img := range images {
