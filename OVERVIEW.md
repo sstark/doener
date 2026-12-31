@@ -187,6 +187,9 @@ discs. It has MakeMKV, the optical drive, a copy of your configuration and an em
 is thrown away when you leave its shell. The keys from your configuration are only in its memory.
 For the drive, stop doener on your own machine first.
 
+`go run contrib/spotscan.go` checks with marks painted on a disc whether `spot` finds them.
+The comment in it tells how.
+
 To make a release, raise `version` in `nix/package.nix` (nothing else contains it) and
 commit. `make tag` tags the commit, `make dist` runs the tests and puts static binaries, the
 packages and their checksums into `dist/`. Both only work locally.
