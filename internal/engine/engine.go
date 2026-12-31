@@ -22,6 +22,8 @@ import (
 	"github.com/sstark/doener/internal/jellyfin"
 	"github.com/sstark/doener/internal/job"
 	"github.com/sstark/doener/internal/makemkv"
+	"github.com/sstark/doener/internal/record"
+	"github.com/sstark/doener/internal/version"
 )
 
 type Engine struct {
@@ -35,7 +37,8 @@ type Engine struct {
 	scanDue bool             // something was published; only for the lane that publishes
 	alerts  chan string      // for the desktop
 	images  httpx.Client
-	Force   bool // rip duplicates too
+	Records *record.Recorder // nil = off
+	Force   bool             // rip duplicates too
 }
 
 func New(c *config.Config, s *job.Store) (*Engine, error) {
@@ -57,7 +60,11 @@ func New(c *config.Config, s *job.Store) (*Engine, error) {
 			return nil, err
 		}
 	}
-	return &Engine{Server: server, poll: 2 * time.Second, alerts: make(chan string, 10), Config: c, Store: s, ID: x, Art: fanart.New(c.Fanart.URL, fanartKey, c.TMDB.Language), MKV: &makemkv.Client{
+	var records *record.Recorder
+	if c.Record {
+		records = record.New(c.StateDir, "# doener "+version.String()+"\n"+c.Public(), c.Redactions())
+	}
+	return &Engine{Records: records, Server: server, poll: 2 * time.Second, alerts: make(chan string, 10), Config: c, Store: s, ID: x, Art: fanart.New(c.Fanart.URL, fanartKey, c.TMDB.Language), MKV: &makemkv.Client{
 		Command: c.MakeMKV.Command, MinLength: c.MakeMKV.MinLength,
 		Stall: time.Duration(c.MakeMKV.StallMinutes) * time.Minute,
 	}}, nil

@@ -151,6 +151,7 @@ func unused(c *config.Config, now time.Time) (out []string) {
 			out = append(out, text)
 		}
 	}
+	add(!c.Record, "recording: off; if something goes wrong, you have to turn it on and rip the disc again for a bug report (record)")
 	add(!c.Encode.Enabled, "encoding: off, so videos keep their full size (encode.enabled)")
 	add(!c.AI.Enabled, "AI: off; it can recognize episodes instead of asking you (ai.enabled)")
 	add(c.Identify.TheDiscDB == "", "TheDiscDB: off; it knows the titles of many discs (identify.thediscdb_url)")

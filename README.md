@@ -29,6 +29,12 @@ remove. Tags, cover art and file names are done with care.
 
 [Screenshot: doener run on the left, doener status and doener answer on the right](https://github.com/user-attachments/assets/88ebfec2-9ec4-483a-8f87-8a3a4cfbae88)
 
+> [!NOTE]
+> **Testers wanted.** doener works on my discs, but it hasn't seen many others yet. If something
+> goes wrong, `doener report <job>` collects what I need to fix it, see
+> [Reporting a problem](#reporting-a-problem). If you need something proven today, use Automatic
+> Ripping Machine.
+
 ## Getting started
 
 You need Linux and an optical drive. For UHD discs, the drive has to be one that MakeMKV
@@ -360,6 +366,36 @@ Each can be read from a file (`*_file` settings), which suits sops.
 ```
 
 makemkvcon and HandBrakeCLI come from the PATH; see the `package` option for nixpkgs.
+
+## Reporting a problem
+
+```
+doener report 261231-0014    # writes doener-report-261231-0014.tar.gz
+```
+
+It asks what went wrong and what the disc really is, so please look it up in
+[TMDB](https://www.themoviedb.org) or [MusicBrainz](https://musicbrainz.org) before. Then it guesses whether
+the cause is in doener, or e.g. a missing entry there. Open an
+[issue](https://github.com/sstark/doener/issues/new/choose) with the summary it shows and the file, whatever the guess is.
+
+doener records what it learns about each disc: what MakeMKV said, the answers of the web
+services, the tracks and sizes of the files, and the log. So you don't have to turn anything on
+beforehand, and I don't need the disc.
+
+Nothing is sent by itself, and there is no video or audio in it. API keys, your e-mail address and
+the path of your home directory are removed. Have a look before you publish it, though. It still has:
+
+- your settings, with paths outside of your home directory
+- the model of your drive, possibly with its serial number
+- other discs of the same show or album, and maybe log messages about discs that were worked on at
+  the same time
+
+Subtitles that the AI has read are left out, except for short quotes in its answers. If it got an
+episode wrong, add them with `--with-subtitles`.
+
+The recordings are in `~/.local/state/doener/records`. If you don't want them, set `record = false`.
+**But then you have to turn it on and rip the disc again before you can report a problem with it**
+(`doener run --once --force`). Without a recording, `doener report` writes nothing. The same goes for discs that were ripped by a version without this feature.
 
 ## Limitations
 

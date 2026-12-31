@@ -17,6 +17,7 @@ import (
 	"github.com/sstark/doener/internal/llm"
 	"github.com/sstark/doener/internal/media"
 	"github.com/sstark/doener/internal/musicbrainz"
+	"github.com/sstark/doener/internal/record"
 	"github.com/sstark/doener/internal/tmdb"
 	"github.com/sstark/doener/internal/wikidata"
 )
@@ -93,6 +94,10 @@ const lines = 120
 // evidence collects what the AI can judge a title by: dialogue if there are
 // subtitles, otherwise pictures. Both may be empty.
 func (x *Identifier) evidence(ctx context.Context, j *job.Job, name string) (dialogue string, pictures [][]byte) {
+	defer func() {
+		record.From(ctx).Add(record.Evidence, map[string]any{"file": name, "characters": len(dialogue), "pictures": len(pictures),
+			"private": map[string]string{"dialogue": dialogue}})
+	}()
 	path := filepath.Join(j.Dir, name)
 	text, err := x.dialogue(ctx, path, j.Dir)
 	if err == nil && text != "" {

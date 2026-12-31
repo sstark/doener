@@ -24,6 +24,7 @@ type Config struct {
 	Drives               []string `toml:"drives"`
 	Eject                bool     `toml:"eject"`
 	SkipDuplicates       bool     `toml:"skip_duplicates"`
+	Record               bool     `toml:"record"`
 	MinFreeGB            int      `toml:"min_free_gb"`
 	NotifyCommand        []string `toml:"notify_command"`
 	DesktopNotifications bool     `toml:"desktop_notifications"`

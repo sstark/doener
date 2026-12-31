@@ -12,6 +12,7 @@ import (
 	"github.com/sstark/doener/internal/kernlog"
 	"github.com/sstark/doener/internal/makemkv"
 	"github.com/sstark/doener/internal/pulse"
+	"github.com/sstark/doener/internal/record"
 )
 
 // watched is a step of a rip whose progress is followed.
@@ -19,6 +20,7 @@ type watched struct {
 	pulse.Step
 	id, dir string // dir grows towards Total
 	dev     string // the drive, if it is in use
+	rec     *record.Session
 }
 
 // follow reports how far the step is, until stop is called. MakeMKV's own numbers
@@ -46,6 +48,9 @@ func (e *Engine) follow(w watched) (mkv *makemkv.Client, stop func()) {
 		o := pulse.NewObserver(w.Step, started)
 		kernel := w.dev != "" && kernlog.Available(ctx)
 		asked := started
+		w.rec.Add(record.Pulse, map[string]any{"step": w.Step, "kernel": kernel})
+		var before int64
+		errors := 0
 		for {
 			select {
 			case <-ctx.Done():
@@ -57,15 +62,28 @@ func (e *Engine) follow(w watched) (mkv *makemkv.Client, stop func()) {
 				asked = now
 				if found, err := kernlog.ReadErrors(ctx, w.dev, started); err == nil {
 					o.ReadErrors(found)
+					if len(found) != errors {
+						errors = len(found)
+						w.rec.Add(record.Pulse, map[string]any{"read_errors": found})
+					}
 				}
 			}
 			if !kernel {
 				mu.Lock()
 				o.Rip.Errors, o.Rip.LastError = told, last
 				mu.Unlock()
+				if o.Rip.Errors != errors {
+					errors = o.Rip.Errors
+					w.rec.Add(record.Pulse, map[string]any{"errors": errors, "last": o.Rip.LastError})
+				}
 			}
 			name, size, count := newest(w.dir)
-			text, milestone := o.See(now, dirSize(w.dir), name, size, count)
+			total := dirSize(w.dir)
+			if total != before {
+				before = total
+				w.rec.Add(record.Pulse, map[string]any{"total": total, "file": name, "size": size, "count": count})
+			}
+			text, milestone := o.See(now, total, name, size, count)
 			if text == "" {
 				continue
 			}

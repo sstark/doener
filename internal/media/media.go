@@ -18,6 +18,7 @@ import (
 	"strings"
 
 	"github.com/sstark/doener/internal/job"
+	"github.com/sstark/doener/internal/record"
 )
 
 type Stream struct {
@@ -50,6 +51,7 @@ func run(ctx context.Context, name string, args ...string) ([]byte, error) {
 		return nil, ctx.Err()
 	}
 	if err != nil {
+		recordFailure(ctx, name, args, err, stderr.String())
 		msg := strings.TrimSpace(stderr.String())
 		if len(msg) > 800 { // the cause usually comes first
 			msg = msg[:500] + " [...] " + msg[len(msg)-300:]
@@ -59,11 +61,21 @@ func run(ctx context.Context, name string, args ...string) ([]byte, error) {
 	return out, nil
 }
 
+// recordFailure keeps more of what a program said than fits into a message.
+func recordFailure(ctx context.Context, name string, args []string, err error, stderr string) {
+	const most = 32 << 10
+	if len(stderr) > 2*most {
+		stderr = stderr[:most] + "\n[...]\n" + stderr[len(stderr)-most:]
+	}
+	record.From(ctx).Add(record.Tools, map[string]any{"command": name, "args": args, "error": err.Error(), "stderr": stderr})
+}
+
 func Probe(ctx context.Context, path string) (*Info, error) {
 	b, err := run(ctx, "ffprobe", "-v", "error", "-of", "json", "-show_format", "-show_streams", path)
 	if err != nil {
 		return nil, err
 	}
+	record.From(ctx).Add(record.Probe, map[string]any{"path": path, "output": json.RawMessage(b)})
 	var r struct {
 		Format struct {
 			Duration string `json:"duration"`
@@ -430,6 +442,7 @@ func Encode(ctx context.Context, src, dst string, o EncodeOptions, progress func
 		if ctx.Err() != nil {
 			return ctx.Err()
 		}
+		recordFailure(ctx, o.Command, args, err, stderr.String())
 		msg := strings.TrimSpace(stderr.String())
 		return fmt.Errorf("HandBrake: %w: %s", err, msg[max(0, len(msg)-500):])
 	}

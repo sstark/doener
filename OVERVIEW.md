@@ -78,6 +78,8 @@ of them directly, mostly for `doener doctor`. Dependencies only point downwards.
 | `llm` | local AI (Ollama) |
 | `fanart`, `jellyfin` | artwork; having Jellyfin scan its libraries |
 | **Helpers** | |
+| `record` | records the output of the tools and the answers of the services, for `doener report` |
+| `triage` | guesses from a recording where the cause of a problem is |
 | `httpx` | HTTP with retries, for most of the services |
 | `termimg` | pictures in the terminal |
 | `version` | the version number |
@@ -103,6 +105,16 @@ answer as given; it never waits for the user.
 
 `engine/process.go` has the table of what is done in which state. Some of it runs side by side, so
 that questions and CDs don't have to wait for an encoding.
+
+## Recordings
+
+While a disc is worked on, the context carries a `record.Session`. `makemkv`, `media` and the HTTP
+transport add what they get to see to `~/.local/state/doener/records/<job>`. Whatever runs a new tool
+or service should pass the context on, so that it is part of `doener report`. Keys are removed when
+recording; a new setting with a secret has to be added to `config/public.go`. `check-episodes`
+is not recorded.
+
+In a report, `summary.txt` has the guess of `triage`, and `expected.json` what the user says is right.
 
 ## Where to start reading
 

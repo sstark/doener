@@ -14,14 +14,18 @@ import (
 	"github.com/sstark/doener/internal/cdda"
 	"github.com/sstark/doener/internal/drive"
 	"github.com/sstark/doener/internal/job"
+	"github.com/sstark/doener/internal/record"
 	"github.com/sstark/doener/internal/spot"
 )
 
 func (e *Engine) ripCD(ctx context.Context, dev string) error {
+	ctx, rec := e.Records.Start(ctx)
+	defer rec.Close()
 	toc, tracks, err := cdda.ReadTOC(dev)
 	if err != nil {
 		return err
 	}
+	rec.Add(record.Disc, map[string]any{"toc": toc, "tracks": tracks})
 	fingerprint := "cd:" + toc.DiscID
 	if e.duplicate(fingerprint) {
 		return nil
@@ -44,6 +48,7 @@ func (e *Engine) ripCD(ctx context.Context, dev string) error {
 	if err := e.Store.Create(j, e.Config.StagingDir); err != nil {
 		return err
 	}
+	rec.Bind(j.ID)
 	log.Printf("%s: ripping %s, %.0f minutes", j.ID, j.Name(), total/60)
 	progress := e.progress(j.ID, "ripping")
 	var files []job.File

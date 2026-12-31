@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/sstark/doener/internal/job"
+	"github.com/sstark/doener/internal/record"
 )
 
 func (b *builder) addClean() {
@@ -50,6 +51,9 @@ func (a *app) clean(j *job.Job) error {
 		return err
 	}
 	if j.State != job.Done {
+		if err := os.RemoveAll(record.Dir(a.config.StateDir, j.ID)); err != nil {
+			return err
+		}
 		return a.store.Delete(j.ID)
 	}
 	return nil

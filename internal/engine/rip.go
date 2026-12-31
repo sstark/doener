@@ -23,6 +23,7 @@ import (
 	"github.com/sstark/doener/internal/makemkv"
 	"github.com/sstark/doener/internal/media"
 	"github.com/sstark/doener/internal/pulse"
+	"github.com/sstark/doener/internal/record"
 	"github.com/sstark/doener/internal/spot"
 	"github.com/sstark/doener/internal/udf"
 )
@@ -108,6 +109,8 @@ func (e *Engine) progress(id, what string) func(float64) {
 //
 // An error means that the disc is not finished. rip decides if it is tried again.
 func (e *Engine) ripVideo(ctx context.Context, dev string) error {
+	ctx, rec := e.Records.Start(ctx)
+	defer rec.Close()
 	source := "dev:" + dev
 	disc, err := e.MKV.Info(ctx, source)
 	if errors.Is(err, makemkv.ErrLicense) || ctx.Err() != nil {
@@ -119,6 +122,7 @@ func (e *Engine) ripVideo(ctx context.Context, dev string) error {
 		if err := e.Store.Create(j, e.Config.StagingDir); err != nil {
 			return err
 		}
+		rec.Bind(j.ID)
 		os.Remove(j.Dir)
 		return err
 	}
@@ -163,6 +167,9 @@ func (e *Engine) ripVideo(ctx context.Context, dev string) error {
 		log.Printf("%s: not enough space to copy the disc first", dev)
 		backup = ""
 	}
+	free, _ := e.free()
+	rec.Add(record.Disc, map[string]any{"bytes": discSize, "free": free, "selected": selected, "right": right, "guessed": guessed,
+		"extras": extras, "mixed": mixed, "copy_first": backup != "", "earlier": earlier})
 	if !e.waitForSpace(ctx, dev, size) {
 		return cmp.Or(ctx.Err(), errRemoved)
 	}
@@ -198,10 +205,11 @@ func (e *Engine) ripVideo(ctx context.Context, dev string) error {
 	if err := e.Store.Create(j, e.Config.StagingDir); err != nil {
 		return err
 	}
+	rec.Bind(j.ID)
 	log.Printf("%s: ripping %s, %d titles, %.1f GB", j.ID, j.Name(), len(wanted), float64(size)/1e9)
 	var files []job.File
 	var warnings, problems, earlierProblems []string
-	w := watched{id: j.ID, dev: dev, Step: pulse.Step{Bluray: strings.Contains(disc.Type, "Blu-ray"), DiscSize: discSize}}
+	w := watched{id: j.ID, dev: dev, rec: rec, Step: pulse.Step{Bluray: strings.Contains(disc.Type, "Blu-ray"), DiscSize: discSize}}
 	if backup != "" {
 		files, warnings, problems, err = e.ripCopy(ctx, j, backup, w, wanted, size)
 		if err != nil && ctx.Err() == nil && !errors.Is(err, makemkv.ErrLicense) {
@@ -340,6 +348,7 @@ func (e *Engine) complete(earlier string, j *job.Job, files []job.File, warnings
 	if err := e.Store.Delete(j.ID); err != nil {
 		log.Print(err)
 	}
+	e.Records.Merge(j.ID, earlier)
 	return true
 }
 
@@ -565,7 +574,7 @@ func (e *Engine) ripCopy(ctx context.Context, j *job.Job, source string, w watch
 	if len(ids) == len(local.Titles) {
 		ids = nil
 	}
-	mkv, stop = e.follow(watched{id: j.ID, dir: j.Dir, Step: pulse.Step{What: "extracting titles", Total: size}})
+	mkv, stop = e.follow(watched{id: j.ID, dir: j.Dir, rec: w.rec, Step: pulse.Step{What: "extracting titles", Total: size}})
 	problems, err = mkv.Rip(ctx, "file:"+dir, j.Dir, ids)
 	problems = append(damage, problems...)
 	stop()

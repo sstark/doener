@@ -88,6 +88,7 @@ func rootCommand() *cobra.Command {
 	b.addQuestions()
 	b.addAnswer()
 	b.addShow()
+	b.addReport()
 	b.addCheckEpisodes()
 	b.addPublish()
 	b.addRetry()
@@ -120,8 +121,8 @@ func (b *builder) add(group string, c *cobra.Command, run func(a *app, cmd *cobr
 
 // forJob adds a command that takes exactly one job. offered tells which jobs
 // the command can be used for; the completion offers nothing else.
-func (b *builder) forJob(name, short string, offered func(*job.Job) bool, run func(*app, *job.Job) error, aliases ...string) {
-	b.add("jobs", &cobra.Command{Use: name + " <job>", Aliases: aliases, Short: short, ValidArgsFunction: completeJob(&b.path, offered),
+func (b *builder) forJob(name, short string, offered func(*job.Job) bool, run func(*app, *job.Job) error, aliases ...string) *cobra.Command {
+	return b.add("jobs", &cobra.Command{Use: name + " <job>", Aliases: aliases, Short: short, ValidArgsFunction: completeJob(&b.path, offered),
 		Args: func(cmd *cobra.Command, args []string) error {
 			if len(args) != 1 {
 				return fmt.Errorf("usage: %s", cmd.UseLine())

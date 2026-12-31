@@ -13,6 +13,7 @@ func (b *builder) addProcess() {
 			if err != nil {
 				return err
 			}
+			recordLog(e)
 			ctx, stop := interruptible(cmd)
 			defer stop()
 			return e.Process(ctx)

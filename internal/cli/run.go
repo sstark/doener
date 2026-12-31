@@ -21,6 +21,7 @@ func (b *builder) addRun() {
 			if isTerminal(os.Stdout) {
 				fmt.Println(banner())
 			}
+			recordLog(e)
 			ctx, stop := interruptible(cmd)
 			defer stop()
 			return e.Run(ctx, once)

@@ -4,6 +4,7 @@ package llm
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -11,6 +12,8 @@ import (
 	"net/http"
 	"strings"
 	"time"
+
+	"github.com/sstark/doener/internal/record"
 )
 
 type Client struct {
@@ -48,6 +51,20 @@ func (c *Client) chat(ctx context.Context, prompt string, images [][]byte, schem
 	body, err := json.Marshal(request)
 	if err != nil {
 		return err
+	}
+	if record.From(ctx) != nil {
+		if len(images) > 0 { // their hashes are enough
+			var hashes []string
+			for _, img := range images {
+				hashes = append(hashes, fmt.Sprintf("%x", sha256.Sum256(img)))
+			}
+			msg["images"] = hashes
+		}
+		shown, err := json.Marshal(request)
+		if err != nil {
+			return err
+		}
+		ctx = record.WithPrivate(ctx, shown, schema == nil) // without a schema, it is reading
 	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, strings.TrimRight(c.URL, "/")+"/api/chat", bytes.NewReader(body))
 	if err != nil {

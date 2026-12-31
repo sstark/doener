@@ -1,0 +1,29 @@
+name: Something went wrong
+description: A disc was misidentified, could not be ripped, or something else failed
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Please run `doener report <job>` first (`doener status --all` lists the jobs). It asks what went wrong, shows a
+        summary and writes a file. If it says that the rip was not recorded, please rip the disc again before you open an issue.
+  - type: textarea
+    id: summary
+    attributes:
+      label: Summary
+      description: What `doener report` has shown, from "Problem" to "Version". Please send it even if the cause is said to be somewhere else.
+      render: text
+    validations:
+      required: true
+  - type: textarea
+    id: report
+    attributes:
+      label: Report
+      description: Drag the file `doener-report-....tar.gz` in here. It is public then, so have a look at what is in it.
+    validations:
+      required: true
+  - type: textarea
+    id: more
+    attributes:
+      label: Anything else?
+      description: For example what is special about the disc

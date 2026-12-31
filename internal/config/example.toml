@@ -27,6 +27,13 @@ notify_command = []
 # Independent of notify_command. Uses notify-send.
 desktop_notifications = true
 
+# Keep what the tools and services said about each disc, in "records" below
+# state_dir, so that "doener report" can describe a problem to the developer. It
+# stays on your computer unless you send it to somebody. No video or audio is in it.
+# false = record nothing. If something goes wrong then, you have to turn this on and
+# RIP THE DISC AGAIN before you can send a useful bug report.
+record = true
+
 [makemkv]
 command = "makemkvcon"
 # File with the registration key. It is registered with MakeMKV if it isn't yet.

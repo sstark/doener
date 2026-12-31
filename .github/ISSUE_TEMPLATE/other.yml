@@ -1,0 +1,9 @@
+name: Something else
+description: Ideas, questions, or problems that have nothing to do with a disc, e.g. with the installation
+body:
+  - type: textarea
+    id: text
+    attributes:
+      label: What is it about?
+    validations:
+      required: true

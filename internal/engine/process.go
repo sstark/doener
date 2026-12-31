@@ -89,6 +89,8 @@ func (e *Engine) step(ctx context.Context, lane int) bool {
 				j.State == job.Prepared && !j.Publish && !e.Config.Library.AutoPublish {
 				continue
 			}
+			ctx, rec := e.Records.Open(ctx, j.ID)
+			defer rec.Close()
 			if err := stage.run(e, ctx, j); err != nil && ctx.Err() == nil {
 				e.later(j, err)
 			}
@@ -144,7 +146,9 @@ func (e *Engine) later(old *job.Job, err error) {
 func (e *Engine) identify(ctx context.Context, j *job.Job) error {
 	log.Printf("%s: identifying %s", j.ID, j.Name())
 	e.update(j.ID, func(j *job.Job) { j.Progress = "identifying" })
+	done := e.recordIdentify(ctx, j)
 	id, q, err := e.ID.Identify(ctx, j)
+	done(id, q, err)
 	if err != nil {
 		return err
 	}

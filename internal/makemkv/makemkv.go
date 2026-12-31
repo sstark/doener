@@ -19,6 +19,8 @@ import (
 	"strings"
 	"syscall"
 	"time"
+
+	"github.com/sstark/doener/internal/record"
 )
 
 // ErrLicense means that MakeMKV itself is expired. No disc will work until
@@ -226,6 +228,8 @@ func (c *Client) run(ctx context.Context, handle func(kind string, fields []stri
 	if err != nil {
 		return nil, err
 	}
+	rec := record.From(ctx)
+	rec.Text(record.MakeMKV, fmt.Sprintf("# %s makemkvcon %s\n", time.Now().Format(time.RFC3339), strings.Join(args, " ")))
 	if err := cmd.Start(); err != nil {
 		return nil, err
 	}
@@ -240,6 +244,9 @@ func (c *Client) run(ctx context.Context, handle func(kind string, fields []stri
 		line, rerr := r.ReadString('\n')
 		stall.Reset(c.Stall)
 		kind, rest, ok := strings.Cut(strings.TrimRight(line, "\r\n"), ":")
+		if line != "" && !strings.HasPrefix(kind, "PRG") { // progress
+			rec.Text(record.MakeMKV, strings.TrimRight(line, "\r\n")+"\n")
+		}
 		if ok {
 			f := splitFields(rest)
 			if kind == "MSG" && len(f) > 3 {
@@ -261,6 +268,7 @@ func (c *Client) run(ctx context.Context, handle func(kind string, fields []stri
 		}
 	}
 	werr := cmd.Wait()
+	rec.Text(record.MakeMKV, fmt.Sprintf("# %s exit: %v, %v\n", time.Now().Format(time.RFC3339), werr, context.Cause(ctx)))
 	switch {
 	case context.Cause(ctx) != nil:
 		return problems, context.Cause(ctx)
