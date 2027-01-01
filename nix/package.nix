@@ -23,7 +23,7 @@
 buildGoModule (finalAttrs: {
     pname = "doener";
     # The only place with the version; the Makefile reads it, too.
-    version = "0.3.0";
+    version = "0.4.0";
 
     src = lib.fileset.toSource {
         root = ../.;
