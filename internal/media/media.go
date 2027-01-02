@@ -40,6 +40,7 @@ type Stream struct {
 type Info struct {
 	Seconds float64
 	Streams []Stream
+	Tags    map[string]string // of the file, with names in lower case
 }
 
 func run(ctx context.Context, name string, args ...string) ([]byte, error) {
@@ -78,7 +79,8 @@ func Probe(ctx context.Context, path string) (*Info, error) {
 	record.From(ctx).Add(record.Probe, map[string]any{"path": path, "output": json.RawMessage(b)})
 	var r struct {
 		Format struct {
-			Duration string `json:"duration"`
+			Duration string            `json:"duration"`
+			Tags     map[string]string `json:"tags"`
 		} `json:"format"`
 		Streams []Stream `json:"streams"`
 	}
@@ -86,7 +88,11 @@ func Probe(ctx context.Context, path string) (*Info, error) {
 		return nil, err
 	}
 	sec, _ := strconv.ParseFloat(r.Format.Duration, 64)
-	return &Info{sec, r.Streams}, nil
+	tags := map[string]string{}
+	for k, v := range r.Format.Tags {
+		tags[strings.ToLower(k)] = v
+	}
+	return &Info{sec, r.Streams, tags}, nil
 }
 
 // subtitle picks a picture or text subtitle: preferred language, then English,

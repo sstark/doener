@@ -104,10 +104,19 @@ func chooseMedium(j *job.Job, r *musicbrainz.Release) (*musicbrainz.Medium, *job
 }
 
 // textDisc makes an album from text. If a disc of that name is already there,
-// it asks, because the text doesn't tell them apart.
+// it asks, because the text doesn't tell them apart. It also asks if an album of MP3
+// files may be an audiobook.
 func (x *Identifier) textDisc(j *job.Job, t *job.CDText, source string) (*job.Identity, *job.Question) {
 	id := textAlbum(j, t, source)
+	if x.unclear(j, id, t) {
+		return nil, ask(job.AskRelease, fmt.Sprintf("Is %s music or an audiobook?", strings.Trim(id.Album.Artist+" - "+id.Title, " -")),
+			job.Choice{Label: "Music", Decision: job.Decision{Audiobook: new(false)}},
+			job.Choice{Label: "Audiobook", Decision: job.Decision{Audiobook: new(true)}})
+	}
 	author, by := splitReader(t.Artist)
+	if by == "" {
+		by = common(t.Composers, len(j.Files))
+	}
 	x.fileAsBook(j, id, soundsLikeBook(t), author, by)
 	if j.Decision.Disc > 0 {
 		return id, nil
@@ -127,6 +136,20 @@ func (x *Identifier) textDisc(j *job.Job, t *job.CDText, source string) (*job.Id
 	}
 	return nil, ask(job.AskDisc, fmt.Sprintf("There is already a disc %d of %s - %s. Which disc is this?", id.Album.Disc, id.Album.Artist, id.Title),
 		job.Choice{Label: fmt.Sprintf("Disc %d", free), Decision: job.Decision{Type: "music", Tracks: t, Disc: free}})
+}
+
+// common returns the value that all n tracks have, or "".
+func common(m map[int]string, n int) string {
+	first := ""
+	for _, v := range m {
+		if first == "" {
+			first = v
+		}
+		if v != first || len(m) < n {
+			return ""
+		}
+	}
+	return first
 }
 
 // Missing returns the discs of an album that aren't there yet.
@@ -210,4 +233,10 @@ func applyPart(j *job.Job, id *job.Identity, part int) {
 	} else if !hasMain(id) {
 		id.Items = assignMovie(j.Files, 0)
 	}
+}
+
+// WithoutDisc removes the number of the disc from the title of an album.
+func WithoutDisc(title string) string {
+	name, _, _ := splitDisc(title)
+	return name
 }

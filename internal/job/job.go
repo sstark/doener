@@ -114,7 +114,7 @@ type File struct {
 	DiscSeconds float64  `json:"disc_seconds,omitempty"`
 	Audio       []Audio  `json:"audio,omitempty"`
 	Subtitles   []string `json:"subtitles,omitempty"` // languages
-	Source      string   `json:"source,omitempty"`    // playlist on the disc, e.g. 00800.mpls
+	Source      string   `json:"source,omitempty"`    // playlist on the disc, e.g. 00800.mpls, or path of an MP3 file
 	Segments    string   `json:"segments,omitempty"`  // of the video on a Blu-ray
 	Trimmed     bool     `json:"trimmed,omitempty"`   // unwanted languages were removed
 	Encoded     bool     `json:"encoded,omitempty"`   // encoded, or tagged for music
@@ -133,7 +133,8 @@ type Audio struct {
 // AllLanguages as the only language means that none is removed.
 const AllLanguages = "all"
 
-// TOC is the table of contents of an audio CD, in absolute frames (LBA+150).
+// TOC is the table of contents of an audio CD, in absolute frames (LBA+150). For an
+// album of MP3 files it is made up from their lengths and has no disc ID.
 type TOC struct {
 	First   int    `json:"first"`
 	Last    int    `json:"last"`
@@ -142,14 +143,16 @@ type TOC struct {
 	DiscID  string `json:"disc_id"`
 }
 
-// CDText is what an audio CD says about itself, or what GnuDB says.
+// CDText is what an audio CD says about itself, or what GnuDB or the tags of MP3 files say.
 type CDText struct {
 	Artist  string         `json:"artist,omitempty"`
 	Title   string         `json:"title,omitempty"`
 	Year    int            `json:"year,omitempty"`
 	Titles  map[int]string `json:"titles,omitempty"`  // by track number
 	Artists map[int]string `json:"artists,omitempty"` // if they differ
-	Genre   string         `json:"genre,omitempty"`   // only GnuDB has it
+	Genre   string         `json:"genre,omitempty"`   // only GnuDB and MP3 files have it
+	// Only MP3 files have them; of an audiobook it may be the reader.
+	Composers map[int]string `json:"composers,omitempty"`
 }
 
 // Decision collects what the user (or a selected choice) has settled. The
@@ -297,6 +300,9 @@ type Choice struct {
 	AltImage string   `json:"alt_image,omitempty"` // if there is no Image
 	Decision Decision `json:"decision"`
 }
+
+// IsMP3 reports whether this is an album of MP3 files instead of an audio CD.
+func (j *Job) IsMP3() bool { return j.Kind == Music && j.TOC != nil && j.TOC.DiscID == "" }
 
 // Name is what we call the disc in messages.
 func (j *Job) Name() string {

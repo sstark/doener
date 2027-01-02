@@ -82,6 +82,7 @@ func services(t *testing.T) *httptest.Server {
 		reply("/mb/release/"+id, body)
 		reply("/mb/discid/"+id, `{"id":"`+id+`","releases":[`+body+`]}`)
 	}
+	reply("/mb/discid/-", `{"releases":[`+sets["box"]+`]}`) // without a disc ID
 	reply("/mb/discid/none", `{"releases":[]}`)
 	reply("/mb/discid/none2", `{"releases":[]}`)
 	reply("/mb/release", `{"releases":[]}`)

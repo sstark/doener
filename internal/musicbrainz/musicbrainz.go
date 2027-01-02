@@ -2,6 +2,7 @@
 package musicbrainz
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -84,7 +85,7 @@ type Track struct {
 }
 
 // Lookup finds releases for a disc. exact is false if the disc ID is unknown
-// and the releases merely have similar track lengths.
+// and the releases merely have similar track lengths. There may be no disc ID at all.
 func (c *Client) Lookup(ctx context.Context, t *job.TOC) (releases []Release, exact bool, err error) {
 	toc := fmt.Sprintf("%d+%d+%d", t.First, len(t.Offsets), t.Leadout)
 	for _, o := range t.Offsets {
@@ -95,11 +96,11 @@ func (c *Client) Lookup(ctx context.Context, t *job.TOC) (releases []Release, ex
 		Releases []Release `json:"releases"`
 	}
 	err = c.http.JSON(ctx, fmt.Sprintf("%s/discid/%s?fmt=json&cdstubs=no&inc=artist-credits+release-groups&toc=%s",
-		c.url, url.PathEscape(t.DiscID), toc), nil, &res)
+		c.url, url.PathEscape(cmp.Or(t.DiscID, "-")), toc), nil, &res)
 	if errors.Is(err, httpx.ErrNotFound) {
 		return nil, false, nil
 	}
-	return res.Releases, res.ID == t.DiscID, err
+	return res.Releases, t.DiscID != "" && res.ID == t.DiscID, err
 }
 
 // Search looks for releases by free text that have a disc with that many tracks.

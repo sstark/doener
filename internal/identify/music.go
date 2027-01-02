@@ -26,6 +26,9 @@ import (
 //  4. the sound of some tracks (AcoustID)
 //  5. complete CD-Text as it is
 //
+// For MP3 files, the tags take the place of the CD-Text, and there are neither a disc
+// ID nor GnuDB. If they don't name the album, the name of the directory may.
+//
 // Everything found on the way ends up as a choice if none of it is certain.
 func (x *Identifier) music(ctx context.Context, j *job.Job) (*job.Identity, *job.Question, error) {
 	d := j.Decision
@@ -43,7 +46,12 @@ func (x *Identifier) music(ctx context.Context, j *job.Job) (*job.Identity, *job
 		id, q := x.textDisc(j, d.Tracks, "your answer")
 		return id, q, nil
 	case d.Title != "":
-		id, q := x.textDisc(j, &job.CDText{Artist: d.Artist, Title: d.Title, Year: d.Year}, "your answer")
+		t := job.CDText{}
+		if j.IsMP3() && j.CDText != nil { // the names of the tracks are still right
+			t = *j.CDText
+		}
+		t.Artist, t.Title, t.Year = d.Artist, d.Title, d.Year
+		id, q := x.textDisc(j, &t, "your answer")
 		return id, q, nil
 	case d.Query != "":
 		found, err := x.MB.Search(ctx, d.Query, len(j.TOC.Offsets))
@@ -59,9 +67,13 @@ func (x *Identifier) music(ctx context.Context, j *job.Job) (*job.Identity, *job
 	accept := func(r musicbrainz.Release, source string) (*job.Identity, *job.Question, error) {
 		return x.album(ctx, j, r.ID, source)
 	}
-	found, exact, err := x.MB.Lookup(ctx, j.TOC)
-	if err != nil {
-		return nil, nil, err
+	var found []musicbrainz.Release
+	var exact bool
+	if len(j.TOC.Offsets) <= 99 { // more don't fit on an audio CD
+		var err error
+		if found, exact, err = x.MB.Lookup(ctx, j.TOC); err != nil {
+			return nil, nil, err
+		}
 	}
 	if r, err := x.sameSet(ctx, j, found); err != nil {
 		return nil, nil, err
@@ -96,18 +108,31 @@ func (x *Identifier) music(ctx context.Context, j *job.Job) (*job.Identity, *job
 		x.prefer(hits)
 		fit := fitting(append(slices.Clone(found), hits...), &plain)
 		candidates = append(candidates, hits...)
-		texts = append(texts, job.Choice{Label: fmt.Sprintf("%s - %s (just as %s says)", t.Artist, t.Title, source),
-			Decision: job.Decision{Type: "music", Tracks: t}})
+		choice := job.Choice{Label: fmt.Sprintf("%s (just as %s says)", strings.Trim(t.Artist+" - "+t.Title, " -"), source),
+			Decision: job.Decision{Type: "music", Tracks: t}}
+		if x.unclear(j, textAlbum(j, t, source), t) {
+			music, book := choice, choice
+			music.Label += ", as music"
+			book.Label += ", as an audiobook"
+			music.Decision.Audiobook, book.Decision.Audiobook = new(false), new(true)
+			texts = append(texts, music, book)
+		} else {
+			texts = append(texts, choice)
+		}
 		return x.confirmed(ctx, j, fit)
 	}
-	if r, err := byText(j.CDText, "CD-Text"); r != nil || err != nil {
+	text, source := j.CDText, "CD-Text"
+	if j.IsMP3() {
+		text, source = fromFiles(j)
+	}
+	if r, err := byText(text, source); r != nil || err != nil {
 		if err != nil {
 			return nil, nil, err
 		}
-		return accept(*r, "CD-Text")
+		return accept(*r, source)
 	}
 	genre := ""
-	if x.GnuDB != nil {
+	if x.GnuDB != nil && !j.IsMP3() {
 		t, err := x.GnuDB.Lookup(ctx, j.TOC)
 		if err != nil {
 			log.Printf("%s: %v", j.ID, err)
@@ -140,8 +165,8 @@ func (x *Identifier) music(ctx context.Context, j *job.Job) (*job.Identity, *job
 	}
 	if complete(j.CDText, j.Files) {
 		t := *j.CDText
-		t.Genre = genre
-		id, q := x.textDisc(j, &t, "CD-Text")
+		t.Genre = cmp.Or(genre, t.Genre)
+		id, q := x.textDisc(j, &t, source)
 		return id, q, nil
 	}
 
@@ -151,11 +176,28 @@ func (x *Identifier) music(ctx context.Context, j *job.Job) (*job.Identity, *job
 			unique = append(unique, c)
 		}
 	}
-	text := fmt.Sprintf("Which album is this? MusicBrainz doesn't know this disc (%d tracks).", len(j.TOC.Offsets))
+	question := fmt.Sprintf("Which album is this? MusicBrainz doesn't know this disc (%d tracks).", len(j.TOC.Offsets))
 	if len(unique) > 0 {
-		text = "Which album is this? The disc ID is unknown, but these may fit."
+		question = "Which album is this? The disc ID is unknown, but these may fit."
 	}
-	return nil, ask(job.AskRelease, text, append(texts, x.releaseChoices(unique)...)...), nil
+	if j.IsMP3() {
+		question = fmt.Sprintf("Which album is this? The tags of the %d MP3 files don't tell enough.", len(j.Files))
+	}
+	return nil, ask(job.AskRelease, question, append(texts, x.releaseChoices(unique)...)...), nil
+}
+
+// fromFiles returns what the tags of MP3 files say, and where the name of the album is
+// from.
+func fromFiles(j *job.Job) (*job.CDText, string) {
+	if j.CDText == nil || j.CDText.Title != "" {
+		return j.CDText, "the tags"
+	}
+	t := *j.CDText
+	t.Title = j.DiscName
+	if artist, title, ok := strings.Cut(j.DiscName, " - "); ok && strings.TrimSpace(title) != "" {
+		t.Artist, t.Title = strings.TrimSpace(artist), strings.TrimSpace(title)
+	}
+	return &t, "the directory"
 }
 
 func sameAlbum(r []musicbrainz.Release) bool {

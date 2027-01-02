@@ -2,7 +2,7 @@
 
 # doener
 
-Archives a stack of DVDs, Blu-rays and audio CDs, unattended: put a disc in, wait
+Archives a stack of DVDs, Blu-rays, audio CDs and discs with MP3 files, unattended: put a disc in, wait
 for the tray to open, put in the next one. Questions are collected and can be
 answered at any time.
 
@@ -178,19 +178,39 @@ Audio CDs: MusicBrainz disc ID, CD-Text, GnuDB (only with your e-mail address), 
 CDs are always stored as FLAC. If a song is hidden before track 1, it becomes track 0. Not every
 drive can read it; then there is a warning.
 
+## Discs with MP3 files
+
+CDs and DVDs with MP3 files are treated like audio CDs, for music as well as for audiobooks, but the
+files stay MP3. The sound is copied as it is; only the tags are replaced, and the files renamed.
+
+- **What is it?** The tags tell, and MusicBrainz, if it has an album of that name with the same track
+  lengths. Without tags, doener asks and suggests the name of the directory. Names of tracks
+  then come from the file names.
+- **Several albums** on a disc become a job each, if the tags tell them apart. Everything without the
+  name of an album is taken for one, e.g. an audiobook with a directory for each chapter.
+- **Albums in several directories**, such as `CD 1` and `CD 2`, become one with continuous numbers.
+- **Read errors**: small gaps are filled with silence or a click, and doener warns. Files that can't be
+  read at all are left out, also with a warning.
+
+Other files on the disc are left out. doener warns if there is audio in other formats, such as M4B or
+WMA. A disc with only those isn't recognized.
+
 ## Audiobooks
 
-Audiobooks on CD are filed as music, unless you set `audiobooks` in `[library]`. Then they, and
-audio dramas, go there as `Author/Title/1-01 - Track.flac`, which suits Audiobookshelf. The
+Audiobooks are filed as music, unless you set `audiobooks` in `[library]`. Then they, and
+audio dramas, go there as `Author/Title/1-01 - Track.flac` (or `.mp3`), which suits Audiobookshelf. The
 reader is in the COMPOSER tag, if known.
 
 doener recognizes them by their type in MusicBrainz. "Spokenword" stays music, because it is also
-used for poetry and speeches. If MusicBrainz doesn't know the disc, the genre in GnuDB and words
+used for poetry and speeches. If MusicBrainz doesn't know the disc, the genre in GnuDB or in the tags of MP3 files, and words
 like "Hörbuch", "unabridged" or "read by" in the title or artist decide. Further discs of a set
 follow the first one.
 
 If that was wrong, `doener undo <job>` and then `doener answer <job>` offer to file it as the other
 kind. You can also answer `audiobook` or `music` to any question about a CD.
+
+With MP3 files, doener asks whether it is music or an audiobook, unless MusicBrainz knows it, or the
+title, the genre or another disc of the set tells. Genres like "Other" or "Speech" don't.
 
 If you use Audiobookshelf and want to publish the discs of a set one by one, [tell doener about the
 server](#audiobookshelf). Otherwise a book keeps only the chapters of the first disc, because of a

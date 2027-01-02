@@ -20,6 +20,7 @@ import (
 const (
 	cdromReadTOCHdr   = 0x5305
 	cdromReadTOCEntry = 0x5306
+	cdromMultisession = 0x5310
 	cdromDriveStatus  = 0x5326
 	cdromDiscStatus   = 0x5327
 	dvdReadStruct     = 0x5390
@@ -132,6 +133,26 @@ func ReadTOC(dev string) (tracks []Track, leadoutLBA int, err error) {
 	}
 	t, err := entry(leadout)
 	return tracks, int(t.lba), err
+}
+
+// LastSession returns the first block of the last session of a data disc. It has the
+// files of the earlier ones as well. Without several sessions, it is 0.
+func LastSession(dev string) int64 {
+	fd, err := open(dev)
+	if err != nil {
+		return 0
+	}
+	defer unix.Close(fd)
+	s := struct { // cdrom_multisession
+		lba    int32
+		later  uint8 // whether there is more than one
+		format uint8
+		_      [2]uint8
+	}{format: lbaFormat}
+	if _, _, e := unix.Syscall(unix.SYS_IOCTL, uintptr(fd), cdromMultisession, uintptr(unsafe.Pointer(&s))); e != 0 || s.later == 0 || s.lba < 0 {
+		return 0
+	}
+	return int64(s.lba)
 }
 
 // FirstLayer returns how many bytes are on the first layer of a DVD or Blu-ray, or 0 if

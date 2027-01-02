@@ -37,7 +37,7 @@ tool or service.
 │ pulse   │ │               │ │ wikidata      │        │
 │ spot    │ │               │ │ llm           │        │
 │ kernlog │ │               │ │ fanart *      │        │
-│         │ │               │ │ jellyfin *    │        │
+│ iso9660 │ │               │ │ jellyfin *    │        │
 │         │ │               │ │ audiobook-    │        │
 │         │ │               │ │   shelf *     │        │
 └────┬────┘ └───────┬───────┘ └───────┬───────┘        │
@@ -68,6 +68,7 @@ of them directly, mostly for `doener doctor`. Dependencies only point downwards.
 | `makemkv` | runs `makemkvcon`, selects titles, interprets its errors |
 | `cdda` | table of contents and ripping of audio CDs |
 | `udf` | the file system of DVDs and Blu-rays, to find where a read error is |
+| `iso9660` | the files on a data disc, for those with MP3 files |
 | `pulse` | tells how a rip is going, e.g. that it is stuck |
 | `spot` | tells where on the disc to look for dirt |
 | `kernlog` | read errors in the kernel log |
@@ -87,13 +88,13 @@ of them directly, mostly for `doener doctor`. Dependencies only point downwards.
 | `httpx` | HTTP with retries, for most of the services |
 | `termimg` | pictures in the terminal |
 | `version` | the version number |
-| `golden`, `udf/udftest` | only for tests |
+| `golden`, `udf/udftest`, `iso9660/isotest` | only for tests |
 
 ## Job states
 
 | State | What happens | Where |
 |---|---|---|
-| ripping | MakeMKV (all titles) or cdparanoia, then the tray opens | staging |
+| ripping | MakeMKV (all titles), cdparanoia, or copying MP3 files, then the tray opens | staging |
 | ripped | being identified | staging |
 | needs-input | a question is open; the drive goes on with other discs | staging |
 | ready | encoding with HandBrake, tagging, artwork | staging |

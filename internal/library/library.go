@@ -95,7 +95,10 @@ func Dest(c config.Library, j *job.Job, f job.File) (root, rel string, err error
 		}
 		rel, err = render(name, trackName{Artist: Clean(item.Artist), AlbumArtist: Clean(a.Artist), Album: Clean(id.Title),
 			Year: id.Year, Disc: a.Disc, Discs: a.Discs, Track: f.Title, Title: Clean(item.Title)})
-		return root, rel + ".flac", err
+		if !strings.EqualFold(ext, ".mp3") {
+			ext = ".flac" // also if it isn't converted yet
+		}
+		return root, rel + ext, err
 	case job.RoleMain, job.RoleVersion:
 		rel, err = render(c.Movie, movieName{Clean(id.Title), id.Year, id.TMDBID})
 		if item.Title != "" {

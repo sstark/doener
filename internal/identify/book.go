@@ -32,6 +32,19 @@ func soundsLikeBook(t *job.CDText) bool {
 	return bookGenre.MatchString(t.Genre) || bookWords.MatchString(t.Title) || bookWords.MatchString(t.Artist)
 }
 
+// musicGenre has what is common in the tags of MP3 files. "Other", "Speech" or "Vocal"
+// can be anything.
+var musicGenre = regexp.MustCompile(`(?i)\b(?:rock|pop|jazz|blues|metal|punk|folk|country|classical|klassik|electronica?|elektronisch|techno|house|trance|ambient|` +
+	`hip[ -]?hop|rap|r&b|soul|funk|reggae|ska|disco|dance|indie|alternative|grunge|gothic|industrial|new wave|soundtrack|opera|oper|` +
+	`chanson|schlager|latin|world|weltmusik|instrumental|symphony|swing|gospel|musical|music|musik|drum (?:&|and) bass|dubstep|hardcore|easy listening|new age)\b`)
+
+// unclear reports whether only the user can tell if this is an audiobook or music. That
+// is only asked about MP3 files, where audiobooks are common and the genre is often missing.
+func (x *Identifier) unclear(j *job.Job, id *job.Identity, t *job.CDText) bool {
+	return j.IsMP3() && x.Config.Library.Audiobooks != "" && j.Decision.Audiobook == nil &&
+		!soundsLikeBook(t) && !musicGenre.MatchString(t.Genre) && x.sibling(j, id) == nil
+}
+
 // splitReader takes "Jane Doe read by John Roe" apart.
 func splitReader(artist string) (author, by string) {
 	m := reader.FindStringIndex(artist)

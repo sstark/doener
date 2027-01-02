@@ -448,8 +448,17 @@ func (e *Engine) convert(ctx context.Context, j *job.Job, i int, cover string) e
 	}
 	if j.Kind == job.Music {
 		name := fmt.Sprintf("track%02d.flac", f.Title)
+		if j.IsMP3() {
+			name = f.Name
+		}
 		tmp = filepath.Join(filepath.Dir(tmp), name)
-		if err := media.FLAC(ctx, src, tmp, tags(j.Identity, f.Title), cover); err != nil {
+		var err error
+		if j.IsMP3() {
+			err = media.MP3(src, tmp, mp3Tags(j, f.Title), cover)
+		} else {
+			err = media.FLAC(ctx, src, tmp, tags(j.Identity, f.Title), cover)
+		}
+		if err != nil {
 			return fmt.Errorf("%w: %w", errEncode, err)
 		}
 		if err := os.Rename(tmp, abs(j, name)); err != nil {
@@ -554,15 +563,19 @@ func (e *Engine) cover(ctx context.Context, j *job.Job) string {
 	if exists(path) {
 		return path
 	}
-	if j.Identity.Album.ReleaseID == "" {
-		return ""
+	var img []byte
+	var err error
+	if j.Identity.Album.ReleaseID != "" {
+		img, err = e.ID.MB.Cover(ctx, j.Identity.Album.ReleaseID)
 	}
-	img, err := e.ID.MB.Cover(ctx, j.Identity.Album.ReleaseID)
 	if a := j.Identity.Album; len(img) == 0 && e.Art != nil && a.ArtistID != "" {
 		var url string
 		if _, url, err = e.Art.Artist(ctx, a.ArtistID, a.GroupID); url != "" {
 			img, err = e.Art.Download(ctx, url)
 		}
+	}
+	if len(img) == 0 && err == nil && j.IsMP3() {
+		img, err = media.Picture(ctx, abs(j, j.Files[0].Name))
 	}
 	if err != nil {
 		log.Printf("%s: no cover: %v", j.ID, err)

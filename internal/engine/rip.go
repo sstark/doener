@@ -36,7 +36,7 @@ func (e *Engine) rip(ctx context.Context, dev string, m drive.Media) (finished b
 	if m == drive.Audio {
 		err = e.ripCD(ctx, dev)
 	} else {
-		err = e.ripVideo(ctx, dev)
+		err = e.ripData(ctx, dev)
 	}
 	switch {
 	case ctx.Err() != nil:
