@@ -145,6 +145,44 @@ func TestMP3Unclear(t *testing.T) {
 	}
 }
 
+// The discs of a set are told apart by their labels. Otherwise, doener asks.
+func TestMP3Set(t *testing.T) {
+	book := []string{"album=Mine", "artist=Jane Doe gelesen von John Roe", "title=Mine"}
+	type disc struct {
+		label, file string
+	}
+	for name, c := range map[string]struct {
+		discs []disc
+		want  []string // number of each disc, "" = asks
+	}{
+		"label":     {[]disc{{"MINE_CD3", "01"}, {"MINE_CD1", "01"}, {"MINE_CD2", "01"}}, []string{"3", "1", "2"}},
+		"numbers":   {[]disc{{"A", "001"}, {"A", "002"}}, []string{"1", ""}}, // the order doesn't matter
+		"later":     {[]disc{{"MINE_CD3", "01"}, {"MINE", "01"}}, []string{"3", ""}},
+		"unrelated": {[]disc{{"MP3_CD4", "01"}, {"MP3_CD5", "01"}}, []string{"1", ""}},
+		"twice":     {[]disc{{"MINE_CD1", "01"}, {"MINE_CD1", "01"}}, []string{"1", ""}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := setup(t)
+			f.books()
+			for i, d := range c.discs {
+				f.insert(d.label, f.song("/"+d.file+"_Mine.mp3", float64(i+1), book...))
+				j := f.work()
+				if c.want[i] == "" {
+					f.want(j, job.NeedsInput)
+					if j.Question.Kind != job.AskDisc {
+						t.Errorf("%+v", j.Question)
+					}
+					continue
+				}
+				f.want(j, job.Done)
+				if got := fmt.Sprint(j.Identity.Album.Disc); got != c.want[i] {
+					t.Errorf("disc %d: %s", i, got)
+				}
+			}
+		})
+	}
+}
+
 // Several albums become a job each. One of them is known to MusicBrainz.
 func TestMP3Albums(t *testing.T) {
 	f := setup(t)

@@ -316,8 +316,12 @@ func complete(t *job.CDText, files []job.File) bool {
 // textAlbum takes everything from CD-Text, GnuDB or the user.
 func textAlbum(j *job.Job, t *job.CDText, source string) *job.Identity {
 	title, disc, discs := splitDisc(t.Title)
+	if disc == 0 {
+		disc = t.Disc
+	}
+	atLeast := discs == 0 && disc > 0
 	disc = cmp.Or(j.Decision.Disc, disc, 1)
-	atLeast := discs < disc && disc > 1 || discs == 0 && title != t.Title
+	atLeast = atLeast || discs < disc && disc > 1
 	if atLeast {
 		discs = max(disc, 2)
 	}

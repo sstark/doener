@@ -24,3 +24,23 @@ func TestSplitDisc(t *testing.T) {
 		}
 	}
 }
+
+func TestLabelDisc(t *testing.T) {
+	for _, c := range []struct {
+		label, album string
+		want         int
+	}{
+		{"RUMO_CD2", "Walter Moers - Rumo und die Wunder im Dunkeln", 2},
+		{"SCHRECKSENM__CD1", "Walter Moers - Der Schrecksenmeister", 1},
+		{"MOERS_CD_3", "Walter Moers - Rumo", 3},
+		{"ES_CD2", "Stephen King - Es", 2},
+		{"MP3_CD2", "Walter Moers - Rumo", 0},
+		{"DIE_HITS_CD2", "Walter Moers - Rumo und die Wunder im Dunkeln", 0},
+		{"CD2", "Walter Moers - Rumo", 0},
+		{"RUMO", "Walter Moers - Rumo", 0},
+	} {
+		if got := LabelDisc(c.label, c.album); got != c.want {
+			t.Errorf("%s: %d", c.label, got)
+		}
+	}
+}

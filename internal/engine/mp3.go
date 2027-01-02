@@ -176,6 +176,9 @@ func (e *Engine) ripMP3(ctx context.Context, dev string, d data) error {
 			}
 		}
 		toc, text := a.toc(), a.text()
+		if len(albums) == 1 { // otherwise, the label is about all of them
+			text.Disc = identify.LabelDisc(d.label, a.name)
+		}
 		orec.Add(record.Disc, MP3Record{TOC: toc, Text: text, Files: files})
 		e.update(o.ID, func(j *job.Job) { j.TOC, j.CDText, j.DiscName = toc, text, a.name })
 		e.ripped(o.ID, files, warn)

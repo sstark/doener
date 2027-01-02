@@ -5,6 +5,7 @@ import (
 	"context"
 	"fmt"
 	"log"
+	"maps"
 	"regexp"
 	"slices"
 	"strconv"
@@ -31,6 +32,23 @@ func splitDisc(title string) (name string, disc, discs int) {
 		return title, 0, 0
 	}
 	return strings.TrimRight(m[1], " ,:-(["), disc, discs
+}
+
+// LabelDisc returns the number in the label of a disc, like RUMO_CD2, or 0. The label
+// has to have something in common with the name of the album: MP3_CD2 may be the second
+// disc of a collection.
+func LabelDisc(label, album string) int {
+	name, disc, _ := splitDisc(strings.ReplaceAll(label, "_", " "))
+	if disc == 0 {
+		return 0
+	}
+	name, album = fold(name, true), " "+fold(album, true)
+	for _, word := range append(strings.Fields(name), name) { // they are often cut off
+		if (len(word) >= 4 || word == name) && strings.Contains(album, " "+word) {
+			return disc
+		}
+	}
+	return 0
 }
 
 // albums returns the other audio CDs that are identified, newest first.
@@ -103,9 +121,9 @@ func chooseMedium(j *job.Job, r *musicbrainz.Release) (*musicbrainz.Medium, *job
 		r.Artist, r.Title, len(j.TOC.Offsets)), choices...)
 }
 
-// textDisc makes an album from text. If a disc of that name is already there,
-// it asks, because the text doesn't tell them apart. It also asks if an album of MP3
-// files may be an audiobook.
+// textDisc makes an album from text. If other discs of that name are already there,
+// it asks which one this is, unless it has a number of its own: they may come in any
+// order. It also asks if an album of MP3 files may be an audiobook.
 func (x *Identifier) textDisc(j *job.Job, t *job.CDText, source string) (*job.Identity, *job.Question) {
 	id := textAlbum(j, t, source)
 	if x.unclear(j, id, t) {
@@ -127,14 +145,19 @@ func (x *Identifier) textDisc(j *job.Job, t *job.CDText, source string) (*job.Id
 			used[a.Disc] = true
 		}
 	}
-	if !used[id.Album.Disc] {
+	numbered := id.Album.Discs > 1
+	if len(used) == 0 || numbered && !used[id.Album.Disc] {
 		return id, nil
 	}
 	free := 1
 	for used[free] {
 		free++
 	}
-	return nil, ask(job.AskDisc, fmt.Sprintf("There is already a disc %d of %s - %s. Which disc is this?", id.Album.Disc, id.Album.Artist, id.Title),
+	there := slices.Min(slices.Collect(maps.Keys(used)))
+	if numbered {
+		there = id.Album.Disc
+	}
+	return nil, ask(job.AskDisc, fmt.Sprintf("There is already a disc %d of %s - %s. Which disc is this?", there, id.Album.Artist, id.Title),
 		job.Choice{Label: fmt.Sprintf("Disc %d", free), Decision: job.Decision{Type: "music", Tracks: t, Disc: free}})
 }
 

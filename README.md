@@ -189,6 +189,9 @@ files stay MP3. The sound is copied as it is; only the tags are replaced, and th
 - **Several albums** on a disc become a job each, if the tags tell them apart. Everything without the
   name of an album is taken for one, e.g. an audiobook with a directory for each chapter.
 - **Albums in several directories**, such as `CD 1` and `CD 2`, become one with continuous numbers.
+- **Sets**: the number of the disc is read from its volume label, such as `RUMO_CD2`, if that also has a
+  word of the author or title. The discs can come in any order. If the label doesn't tell, and other
+  discs of the album are already there, doener asks.
 - **Read errors**: small gaps are filled with silence or a click, and doener warns. Files that can't be
   read at all are left out, also with a warning.
 

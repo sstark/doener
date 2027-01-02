@@ -153,6 +153,8 @@ type CDText struct {
 	Genre   string         `json:"genre,omitempty"`   // only GnuDB and MP3 files have it
 	// Only MP3 files have them; of an audiobook it may be the reader.
 	Composers map[int]string `json:"composers,omitempty"`
+	// Which disc of a set this is, if the label of a disc with MP3 files says so.
+	Disc int `json:"disc,omitempty"`
 }
 
 // Decision collects what the user (or a selected choice) has settled. The
